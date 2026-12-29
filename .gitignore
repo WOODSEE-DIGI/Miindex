@@ -1,0 +1,10 @@
+/target/
+/data/
+/config.json
+/config.local.json
+/*.sqlite
+/*.sqlite-*
+/.DS_Store
+*.swp
+.idea/
+.vscode/

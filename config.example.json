@@ -1,0 +1,12 @@
+{
+  "channels": [
+    { "id": "UCVgO39Bk5sMo66-6o6Spn6Q", "label": "ABC News Australia", "tag": "abc" },
+    { "id": "UCLxnSYCXG6DRD77NnYH3sAw", "label": "CHOICE Australia", "tag": "choice" }
+  ],
+  "clip_dir": "../Clips",
+  "db_path": "data/newsindex.sqlite",
+  "port": 18765,
+  "max_per_channel": 400,
+  "ytdlp": "yt-dlp",
+  "ffmpeg": "ffmpeg"
+}

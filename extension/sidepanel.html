@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>NewsIndex</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <h1>NewsIndex</h1>
+    <span id="status" class="status">connecting…</span>
+  </header>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Exact phrase or words…" autocomplete="off">
+    <select id="channel"><option value="">All channels</option></select>
+  </div>
+  <div class="filters">
+    <label>From <input id="from" type="date"></label>
+    <label>To <input id="to" type="date"></label>
+    <button id="clear" type="button">Clear</button>
+    <span id="count"></span>
+  </div>
+  <main id="results"></main>
+  <footer id="footer"></footer>
+  <script src="panel.js"></script>
+</body>
+</html>

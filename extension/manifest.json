@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "NewsIndex — Channel-Scoped Transcript Search",
+  "version": "0.1.0",
+  "description": "Search transcripts and phrases across chosen news journalist channels, jump to exact timestamps, and export clips with transcripts + citations.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": {
+    "default_title": "NewsIndex search",
+    "default_popup": "popup.html"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "_execute_side_panel": {
+      "suggested_key": { "default": "Alt+Shift+N", "mac": "Alt+Shift+N" },
+      "description": "Open NewsIndex transcript search"
+    }
+  }
+}
