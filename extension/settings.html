@@ -47,7 +47,7 @@
 
     <section class="card">
       <h2>Browser bookmarks</h2>
-      <p class="hint">Choose specific bookmark folders to index. Only the folders you tick are sent to the local index; their titles and URLs become searchable alongside transcripts.</p>
+      <p class="hint">Tick the bookmark folders you want in your private search index. Miindex indexes every bookmark in those folders and automatically fetches each page's text — no need to visit them individually.</p>
       <div id="bookmark-tree" class="tree"></div>
       <div class="addrow">
         <button id="index-bookmarks" type="button" class="primary">Index selected folders</button>
@@ -57,7 +57,7 @@
         <input id="bookmark-file" type="file" accept=".html,.htm,text/html" hidden>
         <span id="bookmark-msg" class="hint"></span>
       </div>
-      <p class="hint"><strong>Fetch page text</strong> downloads each indexed bookmark's webpage and indexes its visible text so you can search article contents, not just titles and URLs. Resumable — only unfetched bookmarks are fetched. Dead/blocked pages keep their title and URL searchable.</p>
+      <p class="hint">Page text is fetched automatically after indexing. Use <strong>Fetch page text</strong> to retry unfetched or newly added bookmarks. Dead/blocked pages keep their title and URL searchable.</p>
       <p id="crawl-status" class="hint"></p>
       <p class="hint">Export bookmarks as HTML from Chrome, Firefox, Safari, Edge or Brave and import the file here to index folders from another browser.</p>
       <details class="advanced">

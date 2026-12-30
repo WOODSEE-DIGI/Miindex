@@ -10,7 +10,7 @@ use crate::db;
 
 const MAX_BYTES: usize = 5 * 1024 * 1024;
 const TIMEOUT_SECS: u64 = 12;
-const CONCURRENCY: usize = 6;
+const CONCURRENCY: usize = 12;
 
 fn extract_text(html: &str, fallback_title: &str) -> (String, String, String) {
     let doc = Html::parse_document(html);

@@ -877,6 +877,7 @@ async fn api_bookmarks(
     let mut conn = db::open(&state.db_path).map_err(internal)?;
     conn.execute("DELETE FROM videos WHERE channel_id = 'bookmarks'", [])
         .map_err(internal)?;
+    conn.execute("DELETE FROM bookmark_crawl_state", []).map_err(internal)?;
     let mut count = 0usize;
     for folder in &body.folders {
         for (path, title, url) in bookmarks::flatten(folder, "") {
@@ -885,7 +886,18 @@ async fn api_bookmarks(
             count += 1;
         }
     }
-    Ok(Json(serde_json::json!({"ok": true, "bookmarks": count})))
+    drop(conn);
+    // Automatically fetch page text for all newly indexed bookmarks.
+    let crawl = bookmark_crawl::crawl_bookmarks(&state.db_path, false, None).await;
+    let crawl_summary = match &crawl {
+        Ok(v) => format!("bookmarks: {} ok, {} failed", v["ok"], v["failed"]),
+        Err(e) => format!("{:#}", e),
+    };
+    {
+        let mut status = state.sync.lock().await;
+        status.last_result = Some(crawl_summary);
+    }
+    Ok(Json(serde_json::json!({"ok": true, "bookmarks": count, "crawl": crawl.unwrap_or_default()})))
 }
 
 #[derive(Deserialize)]

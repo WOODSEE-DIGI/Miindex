@@ -496,15 +496,15 @@ async function loadCrawlStatus() {
 }
 setInterval(() => { if (cfg) loadCrawlStatus(); }, 6000);
 
-$('index-bookmarks').addEventListener('click', async () => {
+// Auto-index + auto-fetch whenever a bookmark folder is ticked.
+async function syncSelectedBookmarks(showMessage) {
   const ids = Array.from(document.querySelectorAll('#bookmark-tree input[data-folder]:checked'))
     .map(x => x.dataset.folder);
   if (!ids.length) {
-    $('bookmark-msg').textContent = 'Select at least one folder first.';
+    if (showMessage) $('bookmark-msg').textContent = 'Select at least one folder first.';
     return;
   }
   try {
-    $('save').click();
     const folders = await Promise.all(ids.map(id => {
       if (id.startsWith('imp-')) {
         const node = importedTree ? findImportedNode(importedTree, id) : null;
@@ -519,12 +519,26 @@ $('index-bookmarks').addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ folders: folders.filter(Boolean) }),
     });
-    $('bookmark-msg').textContent = `Indexed ${res.bookmarks} bookmarks ✓`;
-    setStatus('bookmarks indexed', 'ok');
+    // Persist selected folder IDs.
+    cfg.bookmark_folders = ids;
+    await new Promise(resolve => api('/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    }).then(resolve).catch(resolve));
+    if (showMessage) $('bookmark-msg').textContent = `Indexed ${res.bookmarks} bookmarks — fetching page text…`;
+    setStatus(`bookmarks indexed (${res.bookmarks})`, 'ok');
+    loadCrawlStatus();
   } catch (e) {
-    $('bookmark-msg').textContent = '';
+    $('bookmark-msg').textContent = `Error: ${e.message}`;
     setStatus(e.message, 'err');
   }
+}
+
+$('bookmark-tree').addEventListener('change', (e) => {
+  if (e.target.closest('input[data-folder]')) syncSelectedBookmarks(false);
 });
+
+$('index-bookmarks').addEventListener('click', () => syncSelectedBookmarks(true));
 
 load();
