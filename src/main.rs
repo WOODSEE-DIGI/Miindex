@@ -1,4 +1,5 @@
 mod bookmarks;
+mod capture;
 mod config;
 mod db;
 mod local_files;
@@ -461,6 +462,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/sources", get(api_list_sources).patch(api_set_source))
         .route("/platforms", get(api_platforms))
         .route("/bookmarks", post(api_bookmarks))
+        .route("/capture", post(api_capture))
         .layer(cors)
         .with_state(state);
 
@@ -825,6 +827,38 @@ async fn api_bookmarks(
         }
     }
     Ok(Json(serde_json::json!({"ok": true, "bookmarks": count})))
+}
+
+#[derive(Deserialize)]
+struct ApiCapture {
+    platform: String,
+    posts: Vec<capture::CapturedPost>,
+}
+
+/// Upsert posts passively observed by the browser content script.
+/// Deduped by platform + post ID; never deletes previously captured posts.
+async fn api_capture(
+    State(state): State<AppState>,
+    Json(body): Json<ApiCapture>,
+) -> ApiResult<serde_json::Value> {
+    if body.posts.len() > 500 {
+        return Err(bad_request("too many posts in one batch (max 500)"));
+    }
+    let platform = body.platform.trim();
+    if platform.is_empty() || !platform.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(bad_request("invalid platform"));
+    }
+    let mut conn = db::open(&state.db_path).map_err(internal)?;
+    let mut added = 0usize;
+    for post in &body.posts {
+        if let Some((video, segments)) = capture::build_video(post, platform) {
+            if !db::has_video(&conn, &video.video_id).map_err(internal)? {
+                db::upsert_video(&mut conn, &video, &segments).map_err(internal)?;
+                added += 1;
+            }
+        }
+    }
+    Ok(Json(serde_json::json!({"ok": true, "added": added, "seen": body.posts.len()})))
 }
 
 #[cfg(test)]

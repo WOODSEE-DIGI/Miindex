@@ -90,8 +90,20 @@ async function loadPlatforms() {
         <span class="badge ${p.ready ? 'ok' : 'warn'}">${p.ready ? 'ready' : p.id === 'instagram' ? 'planned' : 'not ready'}</span>
         <span class="hint">${esc(p.detail)}</span>
         <span class="hint">auth: ${esc(p.auth || 'none')}</span>
+        ${p.id === 'instagram' ? '<span class="hint">Passive capture: scroll Instagram to index posts — no clicks or API calls.</span>' : ''}
       </div>`).join('') || '<div class="hint">No platforms configured.</div>';
   } catch (_) {}
+}
+
+if ($('capture-toggle')) {
+  chrome.storage.local.get(['miindex_capture_enabled'], (r) => {
+    $('capture-toggle').checked = !!r.miindex_capture_enabled;
+  });
+  $('capture-toggle').addEventListener('change', (e) => {
+    chrome.storage.local.set({ miindex_capture_enabled: e.target.checked }, () => {
+      setStatus(`Instagram passive capture ${e.target.checked ? 'enabled' : 'disabled'}`, 'ok');
+    });
+  });
 }
 
 $('platforms-list').addEventListener('change', (e) => {

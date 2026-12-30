@@ -16,7 +16,10 @@
       <h2>Connected platforms</h2>
       <p class="hint">Platforms and local sources Miindex can index. Credentials are never stored in Miindex — YouTube uses your browser's cookies, and local archives read files you place in your chosen folders.</p>
       <div id="platforms-list" class="rows"></div>
-      <p class="hint">Instagram support is planned: it will ingest your own Meta data export (posts, likes, saved items) through the local archive adapter. Enable it here when available.</p>
+      <div class="row">
+        <label><input id="capture-toggle" type="checkbox"> Instagram passive capture</label>
+        <span class="hint">When enabled, scrolling your Instagram feed / Saved / Liked pages indexes posts you see — no clicking, no API calls, no credential extraction. Full historical export parsing is planned.</span>
+      </div>
     </section>
 
     <section class="card">

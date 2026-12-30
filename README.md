@@ -224,9 +224,11 @@ The extension talks only to `http://127.0.0.1:18765`. The bridge has an explicit
 
 The extension requests the `bookmarks` permission so you can pick **specific** bookmark folders in Settings. Selected folders are sent to the local bridge and their titles + URLs are indexed into the same FTS5 database, showing up in search under `Bookmarks bar / <Folder>` etc. Only ticked folders are indexed, and re-running "Index selected folders" replaces the previous bookmark set. No bookmarks leave your machine.
 
-## Instagram (planned)
+## Instagram (passive capture)
 
-Instagram support is designed around your own **Meta data export** (posts, captions, likes, saved items), parsed locally — no scraping or stored credentials. It appears as "planned" in Connected platforms until implemented.
+Enable **Instagram passive capture** in Settings → Connected platforms (stored in extension `chrome.storage.local`). A content script on `instagram.com` observes posts rendered in your feed, Saved and Liked pages as you scroll — **no clicking, no GraphQL calls, no credential extraction**. Captured captions, authors, shortcodes and timestamps are deduplicated and sent to the local `/capture` endpoint, appearing in search under `Instagram / Feed`, `Instagram / Saved`, `Instagram / Liked`, etc.
+
+Only posts you actually scroll past are captured. A parser for your full **Meta data export** (historical posts, likes and saves you haven't scrolled through) is planned.
 
 ## Export format
 
