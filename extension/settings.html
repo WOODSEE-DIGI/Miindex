@@ -13,11 +13,10 @@
 
   <main id="settings-main">
     <section class="card">
-      <h2>Sources</h2>
-      <p class="hint">Add YouTube channels or playlists by URL, @handle, UC… ID or PL… ID.</p>
-      <p class="callout"><strong>How the search filter works:</strong> The channel dropdown in search shows <em>Full-channel sources</em> plus <em>Playlist creator filters</em> (all enabled discovered creators). Full-channel sources are also crawled for new uploads; playlist creators are filter-only — only videos in your curated playlists are indexed for them.</p>
+      <h2>Sources to index</h2>
+      <p class="hint">Add YouTube channels or playlists by URL, @handle, UC… ID or PL… ID. Channels are crawled for new uploads; playlists index their videos and auto-discover creator channels below.</p>
 
-      <h3>Full-channel sources</h3>
+      <h3>Full channels</h3>
       <div id="channels-list" class="rows"></div>
       <div class="addrow">
         <input id="ch-input" type="text" placeholder="Paste channel URL, @handle or UC… ID">
@@ -37,16 +36,18 @@
     </section>
 
     <section class="card">
+      <h2>Search filter channels (<span id="filter-count">0</span>)</h2>
+      <p class="hint">This is the exact list in the search channel dropdown — toggle any entry to show or hide it there. <span class="badge">channel</span> = full channel source; <span class="badge">creator</span> = discovered from your playlists (filter only).</p>
+      <input id="filter-search" type="search" placeholder="Filter by name…">
+      <div id="sources-list" class="rows scroll-rows"></div>
+    </section>
+
+    <section class="card">
       <h2>Sync</h2>
       <div class="addrow">
         <button id="run-sync" type="button" class="primary">Run sync now</button>
         <span id="sync-status" class="hint"></span>
       </div>
-      <details id="sources-details">
-        <summary>Playlist creator filters (<span id="sources-count">0</span>)</summary>
-        <p class="hint">Creators discovered from your playlists, shown in the extension's channel dropdown. Toggle to include or hide a creator in that filter; videos already indexed remain searchable under All channels. These are filter-only — their full upload history is not crawled.</p>
-        <div id="sources-list" class="rows"></div>
-      </details>
     </section>
 
     <section class="card">

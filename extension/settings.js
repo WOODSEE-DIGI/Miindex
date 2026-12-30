@@ -74,19 +74,38 @@ async function load() {
   }
 }
 
+let filterEntries = [];
+
 async function loadSources() {
   try {
-    const sources = await api('/sources');
-    $('sources-count').textContent = String(sources.length);
-    $('sources-list').innerHTML = sources.map(s => `
-      <div class="row">
-        <label><input type="checkbox" data-source="${esc(s.channel_id)}" ${s.enabled ? 'checked' : ''}>
-        <span class="tag">${esc(s.channel_label)}</span></label>
-        <code>${esc(s.channel_id)}</code>
-        <span class="hint">${esc(s.origin)}</span>
-      </div>`).join('') || '<div class="hint">No discovered creators yet — add a playlist and run sync.</div>';
+    const [channels, sources] = await Promise.all([api('/channels'), api('/sources')]);
+    const configIds = new Set((cfg.channels || []).map(c => c.id));
+    const enabled = new Map(sources.map(s => [s.channel_id, s]));
+    // Build the exact list the search dropdown shows, in the same order.
+    filterEntries = channels.map(ch => ({
+      id: ch.id,
+      label: ch.label,
+      kind: configIds.has(ch.id) || ch.id === 'local' ? 'channel' : 'creator',
+      enabled: configIds.has(ch.id) || ch.id === 'local' ? true : (enabled.get(ch.id)?.enabled ?? true),
+    }));
+    $('filter-count').textContent = String(filterEntries.length);
+    renderFilterList();
   } catch (_) {}
 }
+
+function renderFilterList() {
+  const needle = ($('filter-search').value || '').trim().toLowerCase();
+  const rows = filterEntries.filter(e => e.label.toLowerCase().includes(needle) || e.id.toLowerCase().includes(needle));
+  $('sources-list').innerHTML = rows.map(e => `
+    <div class="row">
+      <label><input type="checkbox" data-source="${esc(e.id)}" ${e.enabled ? 'checked' : ''} ${e.kind === 'channel' ? 'disabled' : ''}>
+      <span class="tag">${esc(e.label)}</span></label>
+      <span class="badge">${e.kind}</span>
+      <code>${esc(e.id)}</code>
+    </div>`).join('') || '<div class="hint">No matching channels.</div>';
+}
+
+$('filter-search').addEventListener('input', renderFilterList);
 
 async function loadSyncStatus() {
   try {
