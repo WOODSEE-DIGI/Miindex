@@ -140,6 +140,7 @@ pub struct Config {
     #[serde(default)]
     pub playlists: Vec<PlaylistSource>,
     /// Where exported clip MP4 / transcript / citation JSON files are written.
+    #[serde(default = "default_clip_dir")]
     pub clip_dir: PathBuf,
     /// Path to the SQLite FTS5 database.
     pub db_path: PathBuf,
@@ -170,6 +171,12 @@ pub struct Config {
     pub ffmpeg: String,
 }
 
+fn default_clip_dir() -> PathBuf {
+    dirs::video_dir().unwrap_or_else(|| {
+        dirs::home_dir().map(|h| h.join("Movies")).unwrap_or_else(|| PathBuf::from("Movies"))
+    })
+}
+
 fn default_max_per_channel() -> usize {
     400
 }
@@ -188,7 +195,13 @@ impl Config {
             .with_context(|| format!("reading config {}", path.display()))?;
         let mut cfg: Self = serde_json::from_str(&text)
             .with_context(|| format!("parsing config {}", path.display()))?;
-        let base = path.parent().unwrap_or_else(|| Path::new("."));
+        let base = path.canonicalize().ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        expand_tilde(&mut cfg.clip_dir);
+        expand_tilde(&mut cfg.db_path);
+        for dir in &mut cfg.local_files.dirs { expand_tilde(dir); }
+        if let Some(model) = &mut cfg.local_files.model { expand_tilde(model); }
         if cfg.db_path.is_relative() {
             cfg.db_path = base.join(&cfg.db_path);
         }
@@ -207,7 +220,19 @@ impl Config {
         }
         Ok(cfg)
     }
+}
 
+fn expand_tilde(p: &mut PathBuf) {
+    if let Some(s) = p.to_str() {
+        if s == "~" || s.starts_with("~/") {
+            if let Some(home) = dirs::home_dir() {
+                *p = home.join(s.trim_start_matches("~/"));
+            }
+        }
+    }
+}
+
+impl Config {
     /// Common yt-dlp flags shared by every invocation.
     pub fn ytdlp_base_args(&self) -> Vec<String> {
         let mut args = vec!["--no-update".to_string()];
@@ -268,6 +293,12 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_clip_dir_is_movies() {
+        let d = default_clip_dir();
+        assert!(d.ends_with("Movies") || d.to_string_lossy().contains("Movies"), "got {}", d.display());
+    }
 
     #[test]
     fn sleep_only_applies_to_downloads() {

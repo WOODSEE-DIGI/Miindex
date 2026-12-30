@@ -232,7 +232,7 @@ Only posts you actually scroll past are captured. A parser for your full **Meta 
 
 ## Export format
 
-Each grab writes three files into `clip_dir` (default `../ABC Clips`, i.e. the video's `ABC Clips/` folder):
+Each grab writes three files into `clip_dir` (default `~/Movies`):
 
 - `<video_id>_<start>-<end>_<title>.mp4` — H.264/AAC, Resolve-ready, cut to exact section
 - `<video_id>_<start>-<end>_<title>.transcript.txt` — title, source URL, timestamped transcript excerpt

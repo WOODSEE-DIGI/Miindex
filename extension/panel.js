@@ -12,6 +12,12 @@ const footerEl = $('footer');
 const limitEl = $('limit');
 const densityEl = $('density');
 const groupedEl = $('grouped');
+const previewsEl = $('previews');
+
+function thumbFor(videoId) {
+  if (!videoId || /^(local-|bm-|instagram-)/.test(videoId)) return '';
+  return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+}
 
 const INITIAL_LIMIT = 60;
 const MORE_STEP = 60;
@@ -125,15 +131,20 @@ function renderHits(hits) {
       if (!groups.has(key)) groups.set(key, { meta: h, items: [] });
       groups.get(key).items.push([h, i]);
     });
-    resultsEl.className = 'grouped' + (densityEl && densityEl.value === 'compact' ? ' compact' : '');
-    resultsEl.innerHTML = [...groups.values()].map((g, gi) => `
+    const showPreviews = !previewsEl || previewsEl.checked;
+    resultsEl.className = 'grouped' + (densityEl && densityEl.value === 'compact' ? ' compact' : '') + (showPreviews ? ' with-previews' : '');
+    resultsEl.innerHTML = [...groups.values()].map((g, gi) => {
+      const thumb = showPreviews ? thumbFor(g.meta.video_id) : '';
+      return `
       <details class="group" ${gi < 8 ? 'open' : ''}>
         <summary>
+          ${thumb ? `<img class="thumb" src="${thumb}" alt="" loading="lazy" onerror="this.remove()">` : ''}
           <span class="title">${esc(g.meta.title)}</span>
           <span class="meta"><span class="ch">${esc(g.meta.channel_label)}</span>${g.meta.upload_date ? ` · <span class="date">${esc(fmtDate(g.meta.upload_date))}</span>` : ''} · <span class="n">${g.items.length} hit${g.items.length === 1 ? '' : 's'}</span></span>
         </summary>
         <div class="hits">${g.items.map(([h, i]) => hitMarkup(h, i, activeQuery)).join('')}</div>
-      </details>`).join('');
+      </details>`;
+    }).join('');
   } else {
     resultsEl.className = 'flat' + (densityEl && densityEl.value === 'compact' ? ' compact' : '');
     resultsEl.innerHTML = hits.map((h, i) =>
@@ -254,15 +265,13 @@ function bindEvents() {
     resultsEl.classList.toggle('compact', densityEl.value === 'compact');
   });
   if (groupedEl) groupedEl.addEventListener('change', runSearch);
+  if (previewsEl) previewsEl.addEventListener('change', runSearch);
   $('clear')?.addEventListener('click', () => {
     qEl.value = ''; chEl.value = '';
     if (fromEl) fromEl.value = '';
     if (toEl) toEl.value = '';
     currentLimit = INITIAL_LIMIT;
     runSearch();
-  });
-  $('openpanel')?.addEventListener('click', () => {
-    if (chrome.sidePanel) chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT });
   });
   $('fulltab')?.addEventListener('click', () => {
     const url = chrome.runtime?.getURL ? chrome.runtime.getURL('results.html') : 'results.html';
