@@ -488,6 +488,7 @@ pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>
                 "bookmarks" => sql.push_str(" AND v.channel_id = 'bookmarks'"),
                 "instagram" => sql.push_str(" AND v.channel_id LIKE 'capture_%'"),
                 "local" => sql.push_str(" AND v.channel_id = 'local'"),
+                "documents" => sql.push_str(" AND v.channel_id = 'documents'"),
                 _ => {}
             }
         } else if let Some(label) = ch.strip_prefix("collection:").or_else(|| ch.strip_prefix("publisher:")) {

@@ -21,7 +21,7 @@
 
     <section class="card">
       <h2>Full sync</h2>
-      <p class="hint">Checks all tracked accounts for new uploads, indexes videos in every YouTube collection, registers creator channels from those playlists, and transcribes local archive folders. Instagram and bookmarks are updated separately (by scrolling / ticking folders).</p>
+      <p class="hint">Checks all tracked accounts for new uploads, indexes videos in every YouTube collection, registers creator channels, transcribes local audio/video, and indexes notes/document folders. Instagram and bookmarks are updated separately (by scrolling / ticking folders).</p>
       <div class="addrow">
         <button id="run-sync" type="button" class="primary">Run full sync</button>
         <span id="sync-status" class="hint"></span>
@@ -118,6 +118,18 @@
           <span id="whisper-msg" class="hint"></span>
         </div>
       </details>
+    </section>
+
+    <section class="card">
+      <h2>Notes &amp; documents</h2>
+      <p class="hint">Index local <code>.md</code>, <code>.txt</code>, <code>.html</code> and <code>.pdf</code> files into full-text search (PDFs need <code>pdftotext</code>). Only the folders below are read; no whole-disk or Spotlight scan.</p>
+      <label>Folders (one per line)
+        <textarea id="doc-dirs" rows="2" placeholder="/path/to/notes"></textarea>
+      </label>
+      <div class="addrow">
+        <button id="sync-docs" type="button">Index documents</button>
+        <span id="doc-sync-msg" class="hint">Only new or changed files are indexed.</span>
+      </div>
     </section>
 
     <section class="card">

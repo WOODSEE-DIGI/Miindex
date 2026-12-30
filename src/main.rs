@@ -3,6 +3,7 @@ mod bookmarks;
 mod capture;
 mod config;
 mod db;
+mod documents;
 mod local_files;
 mod mcp;
 mod youtube;
@@ -44,6 +45,12 @@ enum Command {
     /// Transcribe and index local archival audio/video files with whisper.cpp.
     SyncLocal {
         /// Re-transcribe files already in the index.
+        #[arg(long)]
+        full: bool,
+    },
+    /// Index local notes/documents (.md, .txt, .html, .pdf) into FTS5.
+    IndexDocs {
+        /// Re-index documents already in the index.
         #[arg(long)]
         full: bool,
     },
@@ -158,8 +165,12 @@ async fn main() -> Result<()> {
             if cfg.local_files.is_enabled() {
                 sync_local(&cfg, full)?;
             }
+            if !cfg.doc_dirs.is_empty() {
+                index_docs(&cfg, full)?;
+            }
         }
         Command::SyncLocal { full } => sync_local(&cfg, full)?,
+        Command::IndexDocs { full } => index_docs(&cfg, full)?,
         Command::CrawlBookmarks { full, limit } => {
             let res = bookmark_crawl::crawl_bookmarks(&cfg.db_path, full, limit).await?;
             println!("{}", serde_json::to_string_pretty(&res)?);
@@ -445,6 +456,31 @@ fn sync_local(cfg: &config::Config, full: bool) -> Result<()> {
     Ok(())
 }
 
+fn index_docs(cfg: &config::Config, full: bool) -> Result<()> {
+    let mut conn = db::open(&cfg.db_path)?;
+    let files = documents::scan_dirs(&cfg.doc_dirs)?;
+    let mut added = 0usize;
+    for path in &files {
+        let id = documents::doc_id(&path.canonicalize().unwrap_or_else(|_| path.to_path_buf()));
+        if !full && db::has_video(&conn, &id)? {
+            continue;
+        }
+        let root: &Path = cfg.doc_dirs.iter()
+            .find(|d| path.starts_with(d))
+            .map(|d| d.as_path())
+            .unwrap_or_else(|| path.as_path());
+        if let Some((video, segments)) = documents::index_file(path, root) {
+            if !full && db::has_video(&conn, &video.video_id)? {
+                continue;
+            }
+            db::upsert_video(&mut conn, &video, &segments)?;
+            added += 1;
+        }
+    }
+    info!("documents: indexed {}/{} files", added, files.len());
+    Ok(())
+}
+
 async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
     let db_path = cfg.db_path.clone();
     let port = cfg.port;
@@ -486,6 +522,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/resolve", get(api_resolve))
         .route("/sync", post(api_trigger_sync))
         .route("/sync/local", post(api_trigger_sync_local))
+        .route("/sync/docs", post(api_trigger_sync_docs))
         .route("/sync/status", get(api_sync_status))
         .route("/sources", get(api_list_sources).patch(api_set_source))
         .route("/platforms", get(api_platforms))
@@ -568,10 +605,14 @@ async fn api_filters(State(state): State<AppState>) -> ApiResult<serde_json::Val
             id: "platform:local".into(), label: "Local archive".into(),
             count: count("SELECT COUNT(*) FROM videos WHERE channel_id = 'local'"),
         },
+        FilterOption {
+            id: "platform:documents".into(), label: "Notes & documents".into(),
+            count: count("SELECT COUNT(*) FROM videos WHERE channel_id = 'documents'"),
+        },
     ];
     let mut coll_stmt = conn.prepare(
         "SELECT channel_label, COUNT(*) FROM videos
-         WHERE channel_id IN ('bookmarks','local') OR channel_id LIKE 'capture_%'
+         WHERE channel_id IN ('bookmarks','local','documents') OR channel_id LIKE 'capture_%'
          GROUP BY channel_label ORDER BY COUNT(*) DESC LIMIT 100",
     ).map_err(internal)?;
     let collections: Vec<FilterOption> = coll_stmt.query_map([], |r| {
@@ -817,7 +858,7 @@ async fn api_trigger_sync(State(state): State<AppState>) -> ApiResult<serde_json
                 clip_dir: PathBuf::new(), db_path: PathBuf::new(), port: 18765,
                 max_per_channel: 0, cookies_from_browser: None, ytdlp_sleep: None,
                 local_files: config::LocalFilesConfig::default(),
-                bookmark_folders: vec![],
+                bookmark_folders: vec![], doc_dirs: vec![],
                 ytdlp: "yt-dlp".into(), ffmpeg: "ffmpeg".into(),
             };
         });
@@ -825,6 +866,9 @@ async fn api_trigger_sync(State(state): State<AppState>) -> ApiResult<serde_json
             sync_all(&cfg, false, None)?;
             if cfg.local_files.is_enabled() {
                 sync_local(&cfg, false)?;
+            }
+            if !cfg.doc_dirs.is_empty() {
+                index_docs(&cfg, false)?;
             }
             let conn = db::open(&cfg.db_path)?;
             let stats = db::stats(&conn)?;
@@ -864,7 +908,7 @@ async fn api_trigger_sync_local(State(state): State<AppState>) -> ApiResult<serd
             platforms: vec![], channels: vec![], playlists: vec![],
             clip_dir: PathBuf::new(), db_path: PathBuf::new(), port: 18765,
             max_per_channel: 0, cookies_from_browser: None, ytdlp_sleep: None,
-            local_files: config::LocalFilesConfig::default(), bookmark_folders: vec![],
+            local_files: config::LocalFilesConfig::default(), bookmark_folders: vec![], doc_dirs: vec![],
             ytdlp: "yt-dlp".into(), ffmpeg: "ffmpeg".into(),
         });
         let result = tokio::task::spawn_blocking(move || sync_local(&cfg, false))
@@ -874,6 +918,42 @@ async fn api_trigger_sync_local(State(state): State<AppState>) -> ApiResult<serd
         status.finished_at = Some(chrono::Utc::now().to_rfc3339());
         match result {
             Ok(Ok(())) => status.last_result = Some("local archive transcribed".into()),
+            Ok(Err(e)) => status.last_error = Some(format!("{:#}", e)),
+            Err(e) => status.last_error = Some(format!("{:#}", e)),
+        }
+    });
+    Ok(Json(serde_json::json!({"started": true})))
+}
+
+async fn api_trigger_sync_docs(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    {
+        let mut status = state.sync.lock().await;
+        if status.running {
+            return Ok(Json(serde_json::json!({"started": false, "reason": "already running"})));
+        }
+        *status = SyncStatus {
+            running: true,
+            started_at: Some(chrono::Utc::now().to_rfc3339()),
+            finished_at: None,
+            last_result: None,
+            last_error: None,
+        };
+    }
+    let bg = state.clone();
+    tokio::spawn(async move {
+        let cfg = bg.cfg.read().map(|c| c.clone()).unwrap_or_else(|_| return config::Config {
+            platforms: vec![], channels: vec![], playlists: vec![],
+            clip_dir: PathBuf::new(), db_path: PathBuf::new(), port: 18765,
+            max_per_channel: 0, cookies_from_browser: None, ytdlp_sleep: None,
+            local_files: config::LocalFilesConfig::default(), bookmark_folders: vec![], doc_dirs: vec![],
+            ytdlp: "yt-dlp".into(), ffmpeg: "ffmpeg".into(),
+        });
+        let result = tokio::task::spawn_blocking(move || index_docs(&cfg, false)).await;
+        let mut status = bg.sync.lock().await;
+        status.running = false;
+        status.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        match result {
+            Ok(Ok(())) => status.last_result = Some("notes & documents indexed".into()),
             Ok(Err(e)) => status.last_error = Some(format!("{:#}", e)),
             Err(e) => status.last_error = Some(format!("{:#}", e)),
         }
@@ -967,6 +1047,10 @@ async fn api_platforms(State(state): State<AppState>) -> Json<serde_json::Value>
                 let active = LAST_PING.lock().ok().and_then(|g| g.clone()).is_some();
                 (p.enabled, format!("{} indexed · passive capture {}", n,
                     if active { "active" } else { "waiting for scroll" }))
+            }
+            "documents" => {
+                let n = count("SELECT COUNT(*) FROM videos WHERE channel_id = 'documents'");
+                (true, format!("{} indexed · {} folder(s)", n, cfg.doc_dirs.len()))
             }
             _ => (false, "unknown platform".into()),
         };

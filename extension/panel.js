@@ -105,7 +105,8 @@ function hitMarkup(h, i, query) {
   const url = String(h.url || '');
   const src = String(h.source_type || '');
   const isLocal = url.startsWith('file://') || src === 'local' || src === 'whisper';
-  const isLink = src === 'bookmark' || src.startsWith('capture:') || (!isLocal && !src.startsWith('youtube') && !src.startsWith('manual') && !src.startsWith('auto'));
+  const isLink = src === 'bookmark' || src === 'documents' || src === 'notes' || src.startsWith('capture:')
+    || (!isLocal && !src.startsWith('youtube') && !src.startsWith('manual') && !src.startsWith('auto'));
   return `
     <div class="hit" data-i="${i}">
       <div class="line">
@@ -115,10 +116,10 @@ function hitMarkup(h, i, query) {
         <span class="snippet">${highlight(h.snippet, query)}</span>
       </div>
       <div class="actions">
-        ${!isLocal ? `<button class="act" data-act="open" data-i="${i}">${isLink ? 'Open link ↗' : 'Watch at ' + fmtTime(h.start_sec)}</button>` : ''}
+        ${!isLocal && !(src === 'documents' || src === 'notes') ? `<button class="act" data-act="open" data-i="${i}">${isLink ? 'Open link ↗' : 'Watch at ' + fmtTime(h.start_sec)}</button>` : ''}
         ${!isLocal && !isLink ? `<button class="act grab" data-act="grab" data-i="${i}">Grab ±4s clip + transcript</button>` : ''}
-        ${isLink ? `<button class="act" data-act="copy" data-i="${i}">Copy URL</button>` : ''}
-        ${isLink ? `<button class="act dead" data-act="dead" data-i="${i}" title="Hide this dead link from future searches">Mark dead</button>` : ''}
+        ${isLink ? `<button class="act" data-act="copy" data-i="${i}">${src === 'documents' || src === 'notes' ? 'Copy path' : 'Copy URL'}</button>` : ''}
+        ${isLink ? `<button class="act dead" data-act="dead" data-i="${i}" title="Hide this from future searches">Hide</button>` : ''}
       </div>
     </div>`;
 }

@@ -2,6 +2,7 @@
   "platforms": [
     { "id": "youtube", "label": "YouTube", "enabled": true, "auth": "cookies_from_browser" },
     { "id": "local_archive", "label": "Local archive", "enabled": true, "auth": "local_files" },
+    { "id": "documents", "label": "Notes & documents", "enabled": true, "auth": "local_files" },
     { "id": "instagram", "label": "Instagram", "enabled": true, "auth": "passive_capture" }
   ],
   "channels": [],

@@ -120,6 +120,12 @@ fn default_platforms() -> Vec<PlatformAccount> {
             auth: "browser_bookmarks".into(),
         },
         PlatformAccount {
+            id: "documents".into(),
+            label: "Notes & documents".into(),
+            enabled: true,
+            auth: "local_files".into(),
+        },
+        PlatformAccount {
             id: "instagram".into(),
             label: "Instagram".into(),
             enabled: true,
@@ -163,6 +169,9 @@ pub struct Config {
     /// Selected browser bookmark folder IDs to index.
     #[serde(default)]
     pub bookmark_folders: Vec<String>,
+    /// Folders of local notes/documents (.md, .txt, .html, .pdf) to index directly.
+    #[serde(default)]
+    pub doc_dirs: Vec<PathBuf>,
     /// Path to yt-dlp executable.
     #[serde(default = "default_ytdlp")]
     pub ytdlp: String,
@@ -201,6 +210,7 @@ impl Config {
         expand_tilde(&mut cfg.clip_dir);
         expand_tilde(&mut cfg.db_path);
         for dir in &mut cfg.local_files.dirs { expand_tilde(dir); }
+        for dir in &mut cfg.doc_dirs { expand_tilde(dir); }
         if let Some(model) = &mut cfg.local_files.model { expand_tilde(model); }
         if cfg.db_path.is_relative() {
             cfg.db_path = base.join(&cfg.db_path);
@@ -209,6 +219,11 @@ impl Config {
             cfg.clip_dir = base.join(&cfg.clip_dir);
         }
         for dir in &mut cfg.local_files.dirs {
+            if dir.is_relative() {
+                *dir = base.join(&*dir);
+            }
+        }
+        for dir in &mut cfg.doc_dirs {
             if dir.is_relative() {
                 *dir = base.join(&*dir);
             }
@@ -270,6 +285,11 @@ impl Config {
                 *dir = rel.to_path_buf();
             }
         }
+        for dir in &mut copy.doc_dirs {
+            if let Ok(rel) = dir.strip_prefix(base) {
+                *dir = rel.to_path_buf();
+            }
+        }
         if let Some(model) = &mut copy.local_files.model {
             if let Ok(rel) = model.strip_prefix(base) {
                 *model = rel.to_path_buf();
@@ -315,6 +335,7 @@ mod tests {
             ytdlp_sleep: Some(1.5),
             local_files: LocalFilesConfig::default(),
             bookmark_folders: vec![],
+            doc_dirs: vec![],
             ytdlp: "yt-dlp".into(),
             ffmpeg: "ffmpeg".into(),
         };

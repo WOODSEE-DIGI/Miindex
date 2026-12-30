@@ -49,6 +49,7 @@ function fillForm() {
   $('lf-model').value = lf.model || '';
   $('lf-cli').value = lf.whisper_cli || 'whisper-cli';
   $('lf-lang').value = lf.language || 'en';
+  $('doc-dirs').value = (cfg.doc_dirs || []).join('\n');
   $('cfg-port').value = cfg.port ?? 18765;
   $('cfg-max').value = cfg.max_per_channel ?? 400;
   $('cfg-cookies').value = cfg.cookies_from_browser || '';
@@ -346,6 +347,15 @@ $('sources-list').addEventListener('change', async (e) => {
   } catch (err) { setStatus(err.message, 'err'); }
 });
 
+$('sync-docs').addEventListener('click', async () => {
+  try {
+    $('save').click();
+    await api('/sync/docs', { method: 'POST' });
+    $('doc-sync-msg').textContent = 'Indexing documents…';
+    setStatus('document indexing started', 'ok');
+  } catch (e) { setStatus(e.message, 'err'); }
+});
+
 $('sync-local').addEventListener('click', async () => {
   try {
     $('save').click();
@@ -386,6 +396,7 @@ $('save').addEventListener('click', async () => {
     },
     bookmark_folders: Array.from(document.querySelectorAll('#bookmark-tree input[data-folder]:checked'))
       .map(x => x.dataset.folder),
+    doc_dirs: $('doc-dirs').value.split('\n').map(s => s.trim()).filter(Boolean),
   };
   try {
     const res = await api('/config', {
