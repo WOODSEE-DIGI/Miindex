@@ -1,3 +1,4 @@
+mod bookmarks;
 mod config;
 mod db;
 mod local_files;
@@ -459,6 +460,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/sync/status", get(api_sync_status))
         .route("/sources", get(api_list_sources).patch(api_set_source))
         .route("/platforms", get(api_platforms))
+        .route("/bookmarks", post(api_bookmarks))
         .layer(cors)
         .with_state(state);
 
@@ -562,7 +564,8 @@ async fn api_grab(
     })))
 }
 
-fn internal(e: anyhow::Error) -> (axum::http::StatusCode, Json<ApiError>) {
+fn internal(e: impl Into<anyhow::Error>) -> (axum::http::StatusCode, Json<ApiError>) {
+    let e = e.into();
     tracing::error!("{:#}", e);
     (
         axum::http::StatusCode::INTERNAL_SERVER_ERROR,
@@ -689,6 +692,7 @@ async fn api_trigger_sync(State(state): State<AppState>) -> ApiResult<serde_json
                 clip_dir: PathBuf::new(), db_path: PathBuf::new(), port: 18765,
                 max_per_channel: 0, cookies_from_browser: None, ytdlp_sleep: None,
                 local_files: config::LocalFilesConfig::default(),
+                bookmark_folders: vec![],
                 ytdlp: "yt-dlp".into(), ffmpeg: "ffmpeg".into(),
             };
         });
@@ -786,6 +790,7 @@ async fn api_platforms(State(state): State<AppState>) -> Json<serde_json::Value>
                     if cli { "ok" } else { "missing" },
                     if model { "ok" } else { "missing" }))
             }
+            "bookmarks" => (true, format!("{} selected folder(s)", cfg.bookmark_folders.len())),
             "instagram" => (false, "planned — not yet supported".into()),
             _ => (false, "unknown platform".into()),
         };
@@ -795,6 +800,31 @@ async fn api_platforms(State(state): State<AppState>) -> Json<serde_json::Value>
         })
     }).collect();
     Json(serde_json::json!({"platforms": platforms}))
+}
+
+#[derive(Deserialize)]
+struct ApiBookmarks {
+    /// Selected folder roots as sent by the extension (chrome.bookmarks subtree).
+    folders: Vec<bookmarks::BookmarkNode>,
+}
+
+/// Replace indexed bookmarks with the currently selected browser bookmark folders.
+async fn api_bookmarks(
+    State(state): State<AppState>,
+    Json(body): Json<ApiBookmarks>,
+) -> ApiResult<serde_json::Value> {
+    let mut conn = db::open(&state.db_path).map_err(internal)?;
+    conn.execute("DELETE FROM videos WHERE channel_id = 'bookmarks'", [])
+        .map_err(internal)?;
+    let mut count = 0usize;
+    for folder in &body.folders {
+        for (path, title, url) in bookmarks::flatten(folder, "") {
+            let (video, segments) = bookmarks::build_video(&path, &title, &url);
+            db::upsert_video(&mut conn, &video, &segments).map_err(internal)?;
+            count += 1;
+        }
+    }
+    Ok(Json(serde_json::json!({"ok": true, "bookmarks": count})))
 }
 
 #[cfg(test)]

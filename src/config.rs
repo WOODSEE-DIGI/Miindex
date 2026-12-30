@@ -114,6 +114,12 @@ fn default_platforms() -> Vec<PlatformAccount> {
             auth: "local_files".into(),
         },
         PlatformAccount {
+            id: "bookmarks".into(),
+            label: "Browser bookmarks".into(),
+            enabled: true,
+            auth: "browser_bookmarks".into(),
+        },
+        PlatformAccount {
             id: "instagram".into(),
             label: "Instagram".into(),
             enabled: false,
@@ -153,6 +159,9 @@ pub struct Config {
     /// On-device transcription of local archival audio/video files.
     #[serde(default)]
     pub local_files: LocalFilesConfig,
+    /// Selected browser bookmark folder IDs to index.
+    #[serde(default)]
+    pub bookmark_folders: Vec<String>,
     /// Path to yt-dlp executable.
     #[serde(default = "default_ytdlp")]
     pub ytdlp: String,
@@ -273,6 +282,7 @@ mod tests {
             cookies_from_browser: Some("chrome".into()),
             ytdlp_sleep: Some(1.5),
             local_files: LocalFilesConfig::default(),
+            bookmark_folders: vec![],
             ytdlp: "yt-dlp".into(),
             ffmpeg: "ffmpeg".into(),
         };

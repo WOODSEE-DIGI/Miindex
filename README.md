@@ -55,6 +55,7 @@ The installer downloads the right prebuilt binary and extension into `~/.local/s
 1. Start the bridge: `~/.local/share/miindex/miindex --config ~/.config/miindex/config.json serve`
 2. Open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/miindex/extension`
 3. Click the Miindex toolbar icon → **⚙ Settings** → paste account/collection URLs → **Save** → **Run sync now**
+4. In **Browser bookmarks**, tick only the bookmark folders you want searchable, then click **Index selected folders**. Re-click after you add or change bookmarks to refresh.
 
 Set `MIINDEX_REPO=your-org/Miindex` to install from a fork. To build from source instead, see below.
 
@@ -218,6 +219,14 @@ The Settings UI talks to the localhost bridge (`/config`, `/resolve`, `/sync`, `
 - Click a timestamp (`04:00`) or **Watch at MM:SS** to jump to that moment.
 
 The extension talks only to `http://127.0.0.1:18765`. The bridge has an explicit extension-origin CORS allowlist, so ordinary web pages cannot read your local index. If you change `port` in `config.json`, update `const BASE` in `extension/panel.js` to match.
+
+## Browser bookmarks (selected folders only)
+
+The extension requests the `bookmarks` permission so you can pick **specific** bookmark folders in Settings. Selected folders are sent to the local bridge and their titles + URLs are indexed into the same FTS5 database, showing up in search under `Bookmarks bar / <Folder>` etc. Only ticked folders are indexed, and re-running "Index selected folders" replaces the previous bookmark set. No bookmarks leave your machine.
+
+## Instagram (planned)
+
+Instagram support is designed around your own **Meta data export** (posts, captions, likes, saved items), parsed locally — no scraping or stored credentials. It appears as "planned" in Connected platforms until implemented.
 
 ## Export format
 

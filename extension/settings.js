@@ -65,6 +65,7 @@ async function load() {
     cfg = data.config;
     $('config-path').textContent = `Config file: ${data.config_path}`;
     fillForm();
+    renderBookmarkTree();
     renderMcpSnippet(data.config_path, data.binary_path);
     setStatus('connected', 'ok');
     await loadPlatforms();
@@ -307,6 +308,8 @@ $('save').addEventListener('click', async () => {
       whisper_cli: $('lf-cli').value.trim() || 'whisper-cli',
       language: $('lf-lang').value.trim() || 'en',
     },
+    bookmark_folders: Array.from(document.querySelectorAll('#bookmark-tree input[data-folder]:checked'))
+      .map(x => x.dataset.folder),
   };
   try {
     const res = await api('/config', {
@@ -319,6 +322,59 @@ $('save').addEventListener('click', async () => {
     setStatus('saved', 'ok');
   } catch (e) {
     $('save-msg').textContent = '';
+    setStatus(e.message, 'err');
+  }
+});
+
+function renderBookmarkTree() {
+  const host = $('bookmark-tree');
+  if (!chrome.bookmarks || !chrome.bookmarks.getTree) {
+    host.innerHTML = '<p class="hint">Bookmark API unavailable in this browser.</p>';
+    return;
+  }
+  chrome.bookmarks.getTree((roots) => {
+    const selected = new Set(cfg.bookmark_folders || []);
+    const rows = [];
+    function walk(node, depth) {
+      const title = node.title || (node.id === '1' ? 'Bookmarks bar' : node.id === '2' ? 'Other bookmarks' : 'Root');
+      const isFolder = !node.url;
+      const count = (node.children || []).filter(c => c.url).length;
+      rows.push(`
+        <div class="row tree-row" style="padding-left:${depth * 16}px">
+          ${isFolder
+            ? `<label><input type="checkbox" data-folder="${esc(node.id)}" ${selected.has(node.id) ? 'checked' : ''}>
+               <span>${esc(title)}</span></label><span class="hint">${count} bookmark${count === 1 ? '' : 's'}</span>`
+            : `<span class="hint">🔗 ${esc(title)}</span>`}
+        </div>`);
+      (node.children || []).forEach(c => walk(c, depth + 1));
+    }
+    (roots || []).forEach(r => walk(r, 0));
+    host.innerHTML = rows.join('');
+  });
+}
+
+$('index-bookmarks').addEventListener('click', async () => {
+  const ids = Array.from(document.querySelectorAll('#bookmark-tree input[data-folder]:checked'))
+    .map(x => x.dataset.folder);
+  if (!ids.length) {
+    $('bookmark-msg').textContent = 'Select at least one folder first.';
+    return;
+  }
+  try {
+    $('save').click();
+    const folders = await Promise.all(ids.map(id =>
+      new Promise((resolve, reject) => chrome.bookmarks.getSubTree(id, r =>
+        chrome.runtime.lastError ? reject(new Error(chrome.runtime.lastError.message)) : resolve(r[0]))
+      )));
+    const res = await api('/bookmarks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folders }),
+    });
+    $('bookmark-msg').textContent = `Indexed ${res.bookmarks} bookmarks ✓`;
+    setStatus('bookmarks indexed', 'ok');
+  } catch (e) {
+    $('bookmark-msg').textContent = '';
     setStatus(e.message, 'err');
   }
 });

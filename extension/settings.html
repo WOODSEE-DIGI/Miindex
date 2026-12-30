@@ -42,6 +42,16 @@
     </section>
 
     <section class="card">
+      <h2>Browser bookmarks</h2>
+      <p class="hint">Choose specific bookmark folders to index. Only the folders you tick are sent to the local index; their titles and URLs become searchable alongside transcripts.</p>
+      <div id="bookmark-tree" class="tree"></div>
+      <div class="addrow">
+        <button id="index-bookmarks" type="button" class="primary">Index selected folders</button>
+        <span id="bookmark-msg" class="hint"></span>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Indexed publishers (<span id="filter-count">0</span>)</h2>
       <p class="hint">Exact list shown in the search dropdown. <span class="badge">account</span> = tracked account; <span class="badge">discovered</span> = found via a collection. "Track" promotes a discovered publisher to a tracked account so its full output is crawled.</p>
       <input id="filter-search" type="search" placeholder="Filter by publisher or collection…">
