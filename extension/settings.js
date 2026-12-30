@@ -88,32 +88,31 @@ async function loadPlatforms() {
   try {
     const { platforms } = await api('/platforms');
     platformEntries = platforms;
-    $('platforms-list').innerHTML = platforms.map(p => `
+    const cap = await new Promise(r => chrome.storage.local.get(['miindex_capture_enabled'], r));
+    $('platforms-list').innerHTML = platforms.map(p => {
+      const isInstagram = p.id === 'instagram';
+      const enabled = isInstagram ? !!cap.miindex_capture_enabled : p.enabled;
+      return `
       <div class="row">
-        <label><input type="checkbox" data-platform="${esc(p.id)}" ${p.enabled ? 'checked' : ''} ${p.id === 'instagram' ? 'disabled' : ''}>
+        <label><input type="checkbox" data-platform="${esc(p.id)}" ${enabled ? 'checked' : ''}>
         <span class="tag">${esc(p.label)}</span></label>
-        <span class="badge ${p.ready ? 'ok' : 'warn'}">${p.ready ? 'ready' : p.id === 'instagram' ? 'planned' : 'not ready'}</span>
+        <span class="badge ${enabled && p.ready ? 'ok' : 'warn'}">${enabled && p.ready ? 'ready' : enabled ? 'not ready' : 'off'}</span>
         <span class="hint">${esc(p.detail)}</span>
-        <span class="hint">auth: ${esc(p.auth || 'none')}</span>
-        ${p.id === 'instagram' ? '<span class="hint">Passive capture: scroll Instagram to index posts — no clicks or API calls.</span>' : ''}
-      </div>`).join('') || '<div class="hint">No platforms configured.</div>';
+      </div>`;
+    }).join('') || '<div class="hint">No platforms configured.</div>';
   } catch (_) {}
-}
-
-if ($('capture-toggle')) {
-  chrome.storage.local.get(['miindex_capture_enabled'], (r) => {
-    $('capture-toggle').checked = !!r.miindex_capture_enabled;
-  });
-  $('capture-toggle').addEventListener('change', (e) => {
-    chrome.storage.local.set({ miindex_capture_enabled: e.target.checked }, () => {
-      setStatus(`Instagram passive capture ${e.target.checked ? 'enabled' : 'disabled'}`, 'ok');
-    });
-  });
 }
 
 $('platforms-list').addEventListener('change', (e) => {
   const box = e.target.closest('input[data-platform]');
   if (!box) return;
+  if (box.dataset.platform === 'instagram') {
+    chrome.storage.local.set({ miindex_capture_enabled: box.checked }, () => {
+      setStatus(`Instagram passive capture ${box.checked ? 'enabled' : 'disabled'}`, 'ok');
+      loadPlatforms();
+    });
+    return;
+  }
   const p = platformEntries.find(x => x.id === box.dataset.platform);
   if (!p) return;
   if (!cfg.platforms) cfg.platforms = [];
@@ -156,8 +155,8 @@ async function loadCaptureDiag() {
   try {
     const d = await api('/capture/diag');
     $('capture-diag').textContent = d.last_ping
-      ? `Capture script active — last seen ${d.last_ping.at}: ${d.last_ping.url}`
-      : 'Capture script not detected yet. Reload the extension, enable passive capture, then open an Instagram page.';
+      ? `Instagram capture active · last seen ${d.last_ping.at.slice(0, 16).replace('T', ' ')}`
+      : 'Instagram capture waiting — open an Instagram page and scroll.';
   } catch (_) {}
 }
 setInterval(() => { if (cfg) loadCaptureDiag(); }, 10000);

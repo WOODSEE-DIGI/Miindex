@@ -122,8 +122,8 @@ fn default_platforms() -> Vec<PlatformAccount> {
         PlatformAccount {
             id: "instagram".into(),
             label: "Instagram".into(),
-            enabled: false,
-            auth: "export".into(),
+            enabled: true,
+            auth: "passive_capture".into(),
         },
     ]
 }

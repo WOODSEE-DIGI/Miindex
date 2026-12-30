@@ -892,6 +892,11 @@ async fn api_platforms(State(state): State<AppState>) -> Json<serde_json::Value>
         Ok(c) => c,
         Err(_) => return Json(serde_json::json!({"platforms": []})),
     };
+    let count = |sql: &str| -> i64 {
+        db::open(&state.db_path).ok()
+            .and_then(|c| c.query_row(sql, [], |r| r.get(0)).ok())
+            .unwrap_or(0)
+    };
     let platforms: Vec<serde_json::Value> = cfg.platforms.iter().map(|p| {
         let (ready, detail) = match p.id.as_str() {
             "youtube" => {
@@ -899,28 +904,37 @@ async fn api_platforms(State(state): State<AppState>) -> Json<serde_json::Value>
                 let ffmpeg = tool_ok(&cfg.ffmpeg);
                 let cookies = cfg.cookies_from_browser.as_deref().filter(|s| !s.is_empty());
                 let ready = ytdlp && ffmpeg;
-                let detail = match (ytdlp, ffmpeg, cookies) {
-                    (false, _, _) => format!("{} not found", cfg.ytdlp),
-                    (_, false, _) => format!("{} not found", cfg.ffmpeg),
-                    (_, _, Some(b)) => format!("ready · cookies from {}", b),
-                    _ => "ready · no browser cookies (may hit bot checks)".into(),
+                let n = count("SELECT COUNT(*) FROM videos WHERE channel_id NOT IN ('bookmarks','local') AND channel_id NOT LIKE 'capture_%'");
+                let detail = match (ytdlp, ffmpeg) {
+                    (false, _) => format!("{} not found", cfg.ytdlp),
+                    (_, false) => format!("{} not found", cfg.ffmpeg),
+                    _ => format!("{} indexed · cookies{}", n,
+                        cookies.map(|b| format!(" from {}", b)).unwrap_or_default()),
                 };
                 (ready, detail)
             }
             "local_archive" => {
                 let cli = tool_ok(&cfg.local_files.whisper_cli);
                 let model = cfg.local_files.model.as_deref().map(|m| Path::new(m).exists()).unwrap_or(false);
-                (cli && model, format!("whisper-cli {} · model {}",
-                    if cli { "ok" } else { "missing" },
-                    if model { "ok" } else { "missing" }))
+                let n = count("SELECT COUNT(*) FROM videos WHERE channel_id = 'local'");
+                (cli && model, format!("{} indexed · whisper-cli {} · model {}",
+                    n, if cli { "ok" } else { "missing" }, if model { "ok" } else { "missing" }))
             }
-            "bookmarks" => (true, format!("{} selected folder(s)", cfg.bookmark_folders.len())),
-            "instagram" => (false, "planned — not yet supported".into()),
+            "bookmarks" => {
+                let n = count("SELECT COUNT(*) FROM videos WHERE channel_id = 'bookmarks'");
+                (true, format!("{} indexed · {} folder(s) selected", n, cfg.bookmark_folders.len()))
+            }
+            "instagram" => {
+                let n = count("SELECT COUNT(*) FROM videos WHERE channel_id LIKE 'capture_%'");
+                let active = LAST_PING.lock().ok().and_then(|g| g.clone()).is_some();
+                (p.enabled, format!("{} indexed · passive capture {}", n,
+                    if active { "active" } else { "waiting for scroll" }))
+            }
             _ => (false, "unknown platform".into()),
         };
         serde_json::json!({
             "id": p.id, "label": p.label, "enabled": p.enabled,
-            "auth": p.auth, "ready": ready, "detail": detail,
+            "ready": ready, "detail": detail,
         })
     }).collect();
     Json(serde_json::json!({"platforms": platforms}))
