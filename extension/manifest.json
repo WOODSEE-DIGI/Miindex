@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Miindex — Personal Media & Bookmark Search",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Index chosen accounts, collections, browser bookmarks and local archival media; search transcripts and notes, jump to timestamps and export attributed clips.",
   "permissions": ["storage", "activeTab", "bookmarks", "tabs"],
   "host_permissions": ["http://127.0.0.1/*"],

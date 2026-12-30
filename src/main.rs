@@ -1123,8 +1123,25 @@ async fn api_bookmarks_crawl(
 
 async fn api_bookmarks_crawl_status(State(state): State<AppState>) -> Json<serde_json::Value> {
     let conn = db::open(&state.db_path).ok();
-    let stats = conn.as_ref().and_then(|c| db::bookmark_crawl_stats(c).ok())
+    let raw = conn.as_ref().and_then(|c| db::bookmark_crawl_stats(c).ok())
         .unwrap_or_else(|| serde_json::json!({}));
+    let mut buckets = serde_json::Map::new();
+    let mut total = 0i64;
+    for (k, v) in raw.as_object().unwrap_or(&serde_json::Map::new()) {
+        let n = v.as_i64().unwrap_or(0);
+        total += n;
+        let bucket = if k == "ok" { "ok" }
+            else if k == "empty" { "empty" }
+            else if k == "timeout" { "timeout" }
+            else if k.starts_with("http_429") { "rate_limited" }
+            else if k.starts_with("http_4") { "http_4xx" }
+            else if k.starts_with("http_5") { "http_5xx" }
+            else if k.starts_with("non_html") { "non_html" }
+            else { "connection_error" };
+        *buckets.entry(bucket.to_string()).or_insert(serde_json::json!(0)) =
+            serde_json::json!(buckets.get(bucket).and_then(|x| x.as_i64()).unwrap_or(0) + n);
+    }
+    let stats = serde_json::json!({"total": total, "buckets": buckets});
     let s = state.sync.lock().await;
     Json(serde_json::json!({
         "running": s.running,

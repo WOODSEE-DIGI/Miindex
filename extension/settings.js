@@ -488,10 +488,11 @@ $('crawl-bookmarks').addEventListener('click', async () => {
 async function loadCrawlStatus() {
   try {
     const d = await api('/bookmarks/crawl/status');
-    const stats = Object.entries(d.stats || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
+    const b = d.stats?.buckets || {};
+    const stats = Object.entries(b).map(([k, v]) => `${k}: ${v}`).join(' · ');
     $('crawl-status').textContent = d.running
       ? 'Fetching page text…'
-      : (d.last_result || '') + (stats ? ` (${stats})` : '');
+      : (d.last_result || '') + (stats ? ` — ${stats}` : '');
   } catch (_) {}
 }
 setInterval(() => { if (cfg) loadCrawlStatus(); }, 6000);
