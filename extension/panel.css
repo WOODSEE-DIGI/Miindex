@@ -109,7 +109,8 @@ main.compact .group > summary { padding:6px 11px; }
 footer { padding:7px 12px; border-top:1px solid var(--line); font-size:11px; color:var(--muted); flex:0 0 auto; }
 
 /* Settings page */
-body.settings main { display:flex; flex-direction:column; gap:14px; max-width:960px; width:100%; margin:0 auto; }
+body.settings main { display:flex; flex-direction:column; gap:14px; max-width:none; width:100%; margin:0; }
+body.settings main > * { max-width:960px; width:100%; margin-left:auto; margin-right:auto; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
 .card h2 { font-size:15px; margin:0 0 8px; }
 .card h3 { font-size:13px; margin:14px 0 6px; color:var(--accent); }
