@@ -468,6 +468,8 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/platforms", get(api_platforms))
         .route("/bookmarks", post(api_bookmarks))
         .route("/capture", post(api_capture))
+        .route("/capture/ping", post(api_capture_ping))
+        .route("/capture/diag", get(api_capture_diag))
         .route("/dead", get(api_dead_list).post(api_dead_mark).delete(api_dead_restore))
         .layer(cors)
         .with_state(state);
@@ -921,6 +923,27 @@ async fn api_dead_restore(
     let conn = db::open(&state.db_path).map_err(internal)?;
     db::unmark_dead(&conn, &body.video_id).map_err(internal)?;
     Ok(Json(serde_json::json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+struct CapturePing {
+    url: String,
+}
+
+static LAST_PING: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+async fn api_capture_ping(Json(body): Json<CapturePing>) -> Json<serde_json::Value> {
+    if let Ok(mut guard) = LAST_PING.lock() {
+        *guard = Some((chrono::Utc::now().to_rfc3339(), body.url));
+    }
+    Json(serde_json::json!({"ok": true}))
+}
+
+async fn api_capture_diag() -> Json<serde_json::Value> {
+    let ping = LAST_PING.lock().ok().and_then(|g| g.clone());
+    Json(serde_json::json!({
+        "last_ping": ping.map(|(t, u)| serde_json::json!({"at": t, "url": u})),
+    }))
 }
 
 #[cfg(test)]

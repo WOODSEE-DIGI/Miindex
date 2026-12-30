@@ -6,6 +6,7 @@
   const queue = new Map();
   let timer = null;
   let enabled = false;
+  let lastPing = 0;
 
   function loadState() {
     chrome.storage.local.get(['miindex_capture_enabled'], (res) => {
@@ -13,9 +14,18 @@
     });
   }
   chrome.storage.onChanged.addListener((changes) => {
-    if (changes.miindex_capture_enabled) enabled = !!changes.miindex_capture_enabled.newValue;
+    if (changes.miindex_capture_enabled) {
+      enabled = !!changes.miindex_capture_enabled.newValue;
+      if (enabled) scheduleSweep();
+    }
   });
   loadState();
+  // Ping the local bridge so Settings can confirm the content script is injected.
+  fetch(BASE + '/capture/ping', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: location.href }),
+  }).catch(() => {});
 
   function sourceFromPath() {
     const p = location.pathname.toLowerCase();
@@ -123,6 +133,15 @@
   function sweep() {
     if (!enabled) return;
     const links = document.querySelectorAll('a[href*="/p/"], a[href*="/reel/"], a[href*="/reels/"], a[href*="/tv/"]');
+    const now = Date.now();
+    if (now - lastPing > 15000) {
+      lastPing = now;
+      fetch(BASE + '/capture/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: location.href + ` (links=${links.length}, seen=${seen.size})` }),
+      }).catch(() => {});
+    }
     for (const link of links) {
       const post = extractPost(link);
       if (post) {

@@ -37,7 +37,7 @@ function renderPlaylists() {
       <span class="tag">${esc(p.label || p.url)}</span>
       <code>${esc(p.url)}</code>
       ${p.url.includes('instagram.com/')
-        ? `<span class="hint">passive capture — <a href="${esc(p.url)}" target="_blank" rel="noopener">open &amp; scroll ↗</a></span>`
+        ? `<span class="hint">passive capture — <button type="button" data-open-url="${esc(p.url)}" class="linkbtn">open &amp; scroll ↗</button></span>`
         : `<span class="hint">${p.discover_creators === false ? 'creators off' : 'creators on'}</span>`}
       <button type="button" data-del-playlist="${i}">Remove</button>
     </div>`).join('') || '<div class="hint">No playlists configured.</div>';
@@ -73,6 +73,7 @@ async function load() {
     await loadPlatforms();
     await loadSources();
     await loadDead();
+    await loadCaptureDiag();
     await loadSyncStatus();
   } catch (e) {
     setStatus('bridge offline', 'err');
@@ -149,6 +150,16 @@ $('copy-whisper-prompt').addEventListener('click', async () => {
     $('whisper-msg').textContent = 'Copied ✓';
   } catch (_) { $('whisper-msg').textContent = 'Select and copy the prompt above'; }
 });
+
+async function loadCaptureDiag() {
+  try {
+    const d = await api('/capture/diag');
+    $('capture-diag').textContent = d.last_ping
+      ? `Capture script active — last seen ${d.last_ping.at}: ${d.last_ping.url}`
+      : 'Capture script not detected yet. Reload the extension, enable passive capture, then open an Instagram page.';
+  } catch (_) {}
+}
+setInterval(() => { if (cfg) loadCaptureDiag(); }, 10000);
 
 async function loadDead() {
   try {
