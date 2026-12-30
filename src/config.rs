@@ -167,6 +167,13 @@ impl Config {
             args.push("--cookies-from-browser".to_string());
             args.push(browser.to_string());
         }
+        args
+    }
+
+    /// Flags only valid for actual media downloads (yt-dlp rejects `--sleep`
+    /// on `--flat-playlist` / `--skip-download` calls).
+    pub fn ytdlp_download_args(&self) -> Vec<String> {
+        let mut args = self.ytdlp_base_args();
         if let Some(secs) = self.ytdlp_sleep.filter(|s| *s > 0.0) {
             args.push("--sleep".to_string());
             args.push(secs.to_string());
@@ -177,5 +184,32 @@ impl Config {
     pub fn default_path() -> Result<PathBuf> {
         let dir = dirs::config_dir().context("cannot locate user config dir")?;
         Ok(dir.join("newsindex").join("config.json"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sleep_only_applies_to_downloads() {
+        let cfg = Config {
+            channels: vec![],
+            playlists: vec![],
+            clip_dir: PathBuf::from("clips"),
+            db_path: PathBuf::from("db.sqlite"),
+            port: 18765,
+            max_per_channel: 400,
+            cookies_from_browser: Some("chrome".into()),
+            ytdlp_sleep: Some(1.5),
+            local_files: LocalFilesConfig::default(),
+            ytdlp: "yt-dlp".into(),
+            ffmpeg: "ffmpeg".into(),
+        };
+        let base = cfg.ytdlp_base_args();
+        let dl = cfg.ytdlp_download_args();
+        assert!(base.contains(&"--cookies-from-browser".to_string()));
+        assert!(!base.contains(&"--sleep".to_string()));
+        assert!(dl.contains(&"--sleep".to_string()));
     }
 }

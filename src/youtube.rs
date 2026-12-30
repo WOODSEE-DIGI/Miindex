@@ -466,7 +466,7 @@ pub fn grab_clip(
     let json = cfg.clip_dir.join(format!("{}.citation.json", stem));
 
     let section = format!("*{:.3}-{:.3}", start, end);
-    let mut grab_args = cfg.ytdlp_base_args();
+    let mut grab_args = cfg.ytdlp_download_args();
     grab_args.extend([
         "--download-sections".to_string(),
         section,
