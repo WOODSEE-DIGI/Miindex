@@ -3,10 +3,27 @@
     { "id": "UCVgO39Bk5sMo66-6o6Spn6Q", "label": "ABC News Australia", "tag": "abc" },
     { "id": "UCLxnSYCXG6DRD77NnYH3sAw", "label": "CHOICE Australia", "tag": "choice" }
   ],
+  "playlists": [
+    {
+      "url": "https://www.youtube.com/playlist?list=PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "label": "My skill library",
+      "discover_creators": true,
+      "max_channels": 100,
+      "max_videos": null
+    }
+  ],
   "clip_dir": "../Clips",
   "db_path": "data/newsindex.sqlite",
   "port": 18765,
   "max_per_channel": 400,
+  "cookies_from_browser": null,
+  "ytdlp_sleep": null,
+  "local_files": {
+    "dirs": ["../Archive Clips"],
+    "whisper_cli": "whisper-cli",
+    "model": "data/models/ggml-base.en.bin",
+    "language": "en"
+  },
   "ytdlp": "yt-dlp",
   "ffmpeg": "ffmpeg"
 }

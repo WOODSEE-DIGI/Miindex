@@ -112,11 +112,128 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
                 VALUES (new.rowid, new.title, new.description, new.tags);
         END;
 
+        CREATE TABLE IF NOT EXISTS channel_sources (
+            channel_id TEXT PRIMARY KEY,
+            channel_label TEXT NOT NULL,
+            origin TEXT NOT NULL DEFAULT 'playlist',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            added_at TEXT NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id, start_sec);
         CREATE INDEX IF NOT EXISTS idx_videos_channel ON videos(channel_id, upload_date);
         ",
     )?;
+    unify_channel_labels(&conn)?;
     Ok(conn)
+}
+
+/// Keep one display label per channel_id so config labels and YouTube's own
+/// channel name don't split the same channel into two filter entries.
+fn unify_channel_labels(conn: &Connection) -> Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT channel_id, COUNT(DISTINCT channel_label) AS n
+         FROM videos WHERE channel_id != '' GROUP BY channel_id HAVING n > 1",
+    )?;
+    let split: Vec<String> = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(stmt);
+
+    for cid in split {
+        // Prefer the label already registered in channel_sources, otherwise the most common one.
+        let preferred: Option<String> = conn
+            .query_row(
+                "SELECT channel_label FROM channel_sources WHERE channel_id = ?1 AND enabled = 1",
+                params![cid],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let preferred = match preferred {
+            Some(l) => l,
+            None => conn.query_row(
+                "SELECT channel_label FROM videos WHERE channel_id = ?1
+                 GROUP BY channel_label ORDER BY COUNT(*) DESC LIMIT 1",
+                params![cid],
+                |r| r.get(0),
+            )?,
+        };
+        conn.execute(
+            "UPDATE videos SET channel_label = ?2 WHERE channel_id = ?1",
+            params![cid, preferred],
+        )?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelSource {
+    pub channel_id: String,
+    pub channel_label: String,
+    pub origin: String,
+    pub enabled: bool,
+    pub added_at: String,
+}
+
+/// Register (or refresh the display label of) a creator channel discovered from a playlist.
+pub fn upsert_channel_source(
+    conn: &Connection,
+    channel_id: &str,
+    channel_label: &str,
+    origin: &str,
+) -> Result<()> {
+    if channel_id.trim().is_empty() || channel_label.trim().is_empty() {
+        return Ok(());
+    }
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO channel_sources (channel_id, channel_label, origin, enabled, added_at)
+         VALUES (?1, ?2, ?3, 1, ?4)
+         ON CONFLICT(channel_id) DO UPDATE SET
+             channel_label = CASE WHEN channel_sources.origin = 'config'
+                                 THEN channel_sources.channel_label
+                                 ELSE excluded.channel_label END,
+             origin = CASE WHEN channel_sources.origin = 'config'
+                           THEN 'config' ELSE excluded.origin END,
+             enabled=1",
+        params![channel_id, channel_label, origin, now],
+    )
+    .context("upserting channel source")?;
+    Ok(())
+}
+
+pub fn list_channel_sources(conn: &Connection, enabled_only: bool) -> Result<Vec<ChannelSource>> {
+    let sql = if enabled_only {
+        "SELECT channel_id, channel_label, origin, enabled, added_at
+         FROM channel_sources WHERE enabled = 1 ORDER BY channel_label"
+    } else {
+        "SELECT channel_id, channel_label, origin, enabled, added_at
+         FROM channel_sources ORDER BY enabled DESC, channel_label"
+    };
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([], |r| {
+        Ok(ChannelSource {
+            channel_id: r.get(0)?,
+            channel_label: r.get(1)?,
+            origin: r.get(2)?,
+            enabled: r.get(3)?,
+            added_at: r.get(4)?,
+        })
+    })?;
+    rows.collect::<rusqlite::Result<Vec<_>>>()
+        .context("reading channel sources")
+}
+
+pub fn set_channel_source_enabled(
+    conn: &Connection,
+    channel_id: &str,
+    enabled: bool,
+) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE channel_sources SET enabled = ?2 WHERE channel_id = ?1",
+        params![channel_id, enabled as i64],
+    )?;
+    Ok(changed > 0)
 }
 
 pub fn upsert_video(conn: &mut Connection, video: &Video, segments: &[Segment]) -> Result<()> {
@@ -329,4 +446,42 @@ pub fn get_video(conn: &Connection, video_id: &str) -> Result<Option<Video>> {
     )
     .optional()
     .context("reading video")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_sources_upsert_list_and_toggle() {
+        let conn = open(std::path::Path::new(":memory:")).unwrap();
+        assert!(list_channel_sources(&conn, false).unwrap().is_empty());
+
+        upsert_channel_source(&conn, "UCaaaaaaaaaaaaaaaaaaaaaa", "Small Creator", "playlist").unwrap();
+        upsert_channel_source(&conn, "UCbbbbbbbbbbbbbbbbbbbbbb", "Another Creator", "playlist").unwrap();
+        // Refreshing label keeps enabled state and avoids duplicates.
+        upsert_channel_source(&conn, "UCaaaaaaaaaaaaaaaaaaaaaa", "Renamed Creator", "playlist").unwrap();
+
+        let enabled = list_channel_sources(&conn, true).unwrap();
+        assert_eq!(enabled.len(), 2);
+        assert!(enabled.iter().any(|s| s.channel_label == "Renamed Creator"));
+
+        assert!(set_channel_source_enabled(&conn, "UCbbbbbbbbbbbbbbbbbbbbbb", false).unwrap());
+        assert_eq!(list_channel_sources(&conn, true).unwrap().len(), 1);
+        assert_eq!(list_channel_sources(&conn, false).unwrap().len(), 2);
+
+        // Re-registering a disabled source re-enables it.
+        upsert_channel_source(&conn, "UCbbbbbbbbbbbbbbbbbbbbbb", "Another Creator", "playlist").unwrap();
+        assert_eq!(list_channel_sources(&conn, true).unwrap().len(), 2);
+
+        assert!(!set_channel_source_enabled(&conn, "UCdoesnotexist", true).unwrap());
+    }
+
+    #[test]
+    fn empty_channel_source_is_ignored() {
+        let conn = open(std::path::Path::new(":memory:")).unwrap();
+        upsert_channel_source(&conn, "", "Nobody", "playlist").unwrap();
+        upsert_channel_source(&conn, "UCaaaaaaaaaaaaaaaaaaaaaa", "", "playlist").unwrap();
+        assert!(list_channel_sources(&conn, false).unwrap().is_empty());
+    }
 }

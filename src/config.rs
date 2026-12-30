@@ -13,10 +13,87 @@ pub struct Channel {
     pub tag: String,
 }
 
+/// An existing YouTube playlist used as a seed for videos AND their creator channels.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlaylistSource {
+    /// Full playlist URL (`https://www.youtube.com/playlist?list=PL...`) or bare PL... ID.
+    pub url: String,
+    /// Optional display name used in logs.
+    #[serde(default)]
+    pub label: String,
+    /// Discover and enable creator channels of playlist videos for future syncs.
+    #[serde(default = "default_true")]
+    pub discover_creators: bool,
+    /// Max new creator channels to add from this playlist (None = unlimited).
+    #[serde(default)]
+    pub max_channels: Option<usize>,
+    /// Max videos to read from this playlist (None = all).
+    #[serde(default)]
+    pub max_videos: Option<usize>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Local audio/video files (e.g. archival footage obtained from NFSA/ABC Archives),
+/// transcribed on-device with whisper.cpp and indexed into the same FTS5 database.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalFilesConfig {
+    /// Folders to scan recursively for media files, relative to the config file.
+    #[serde(default)]
+    pub dirs: Vec<PathBuf>,
+    /// Path to whisper-cli executable.
+    #[serde(default = "default_whisper_cli")]
+    pub whisper_cli: String,
+    /// Path to a ggml Whisper model (e.g. data/models/ggml-base.en.bin), relative to config file.
+    #[serde(default)]
+    pub model: Option<PathBuf>,
+    /// Whisper language code, e.g. "en" or "auto".
+    #[serde(default = "default_lang")]
+    pub language: String,
+    /// Media extensions to index.
+    #[serde(default = "default_extensions")]
+    pub extensions: Vec<String>,
+}
+
+fn default_whisper_cli() -> String {
+    "whisper-cli".into()
+}
+fn default_lang() -> String {
+    "en".into()
+}
+fn default_extensions() -> Vec<String> {
+    ["mp4", "mov", "mkv", "m4v", "mp3", "wav", "m4a", "aac", "flac"]
+        .iter().map(|s| s.to_string()).collect()
+}
+
+impl Default for LocalFilesConfig {
+    fn default() -> Self {
+        Self {
+            dirs: Vec::new(),
+            whisper_cli: default_whisper_cli(),
+            model: None,
+            language: default_lang(),
+            extensions: default_extensions(),
+        }
+    }
+}
+
+impl LocalFilesConfig {
+    pub fn is_enabled(&self) -> bool {
+        !self.dirs.is_empty() && self.model.is_some()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     /// Channels the indexer is allowed to crawl. Nothing outside this list is indexed.
+    #[serde(default)]
     pub channels: Vec<Channel>,
+    /// Existing playlists whose videos are indexed and whose creators become sources.
+    #[serde(default)]
+    pub playlists: Vec<PlaylistSource>,
     /// Where exported clip MP4 / transcript / citation JSON files are written.
     pub clip_dir: PathBuf,
     /// Path to the SQLite FTS5 database.
@@ -26,6 +103,17 @@ pub struct Config {
     /// Max videos to discover per channel on each sync.
     #[serde(default = "default_max_per_channel")]
     pub max_per_channel: usize,
+    /// Optional browser name for `yt-dlp --cookies-from-browser` (e.g. "chrome", "brave").
+    /// Useful when YouTube triggers bot checks on small channels.
+    #[serde(default)]
+    pub cookies_from_browser: Option<String>,
+    /// Seconds to sleep between yt-dlp downloads (passed as `--sleep`). Helps avoid
+    /// YouTube rate limits during large playlist syncs.
+    #[serde(default)]
+    pub ytdlp_sleep: Option<f64>,
+    /// On-device transcription of local archival audio/video files.
+    #[serde(default)]
+    pub local_files: LocalFilesConfig,
     /// Path to yt-dlp executable.
     #[serde(default = "default_ytdlp")]
     pub ytdlp: String,
@@ -59,12 +147,35 @@ impl Config {
         if cfg.clip_dir.is_relative() {
             cfg.clip_dir = base.join(&cfg.clip_dir);
         }
+        for dir in &mut cfg.local_files.dirs {
+            if dir.is_relative() {
+                *dir = base.join(&*dir);
+            }
+        }
+        if let Some(model) = &mut cfg.local_files.model {
+            if model.is_relative() {
+                *model = base.join(&*model);
+            }
+        }
         Ok(cfg)
+    }
+
+    /// Common yt-dlp flags shared by every invocation.
+    pub fn ytdlp_base_args(&self) -> Vec<String> {
+        let mut args = vec!["--no-update".to_string()];
+        if let Some(browser) = self.cookies_from_browser.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            args.push("--cookies-from-browser".to_string());
+            args.push(browser.to_string());
+        }
+        if let Some(secs) = self.ytdlp_sleep.filter(|s| *s > 0.0) {
+            args.push("--sleep".to_string());
+            args.push(secs.to_string());
+        }
+        args
     }
 
     pub fn default_path() -> Result<PathBuf> {
         let dir = dirs::config_dir().context("cannot locate user config dir")?;
         Ok(dir.join("newsindex").join("config.json"))
     }
-
 }

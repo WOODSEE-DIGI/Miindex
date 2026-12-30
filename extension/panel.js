@@ -9,6 +9,15 @@ const toEl = $('to');
 const resultsEl = $('results');
 const countEl = $('count');
 const footerEl = $('footer');
+const limitEl = $('limit');
+const densityEl = $('density');
+const groupedEl = $('grouped');
+
+const INITIAL_LIMIT = 60;
+const MORE_STEP = 60;
+let currentLimit = INITIAL_LIMIT;
+let allHits = [];
+let activeQuery = '';
 
 function setStatus(text, cls) {
   statusEl.textContent = text;
@@ -26,6 +35,11 @@ function fmtTime(sec) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+function fmtDate(d) {
+  const s = String(d || '');
+  return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : s;
+}
+
 async function api(path, options) {
   const res = await fetch(BASE + path, options);
   if (!res.ok) {
@@ -36,6 +50,8 @@ async function api(path, options) {
 }
 
 async function init() {
+  bindEvents();
+  applyViewOptions();
   try {
     const [stats, channels] = await Promise.all([api('/stats'), api('/channels')]);
     setStatus(`${stats.videos} videos · ${stats.segments} lines`, 'ok');
@@ -68,87 +84,167 @@ function highlight(snippet, query) {
   return html;
 }
 
+function hitMarkup(h, i, query) {
+  const isLocal = String(h.url || '').startsWith('file://');
+  return `
+    <div class="hit" data-i="${i}">
+      <div class="line">
+        ${isLocal
+          ? `<span class="ts" title="Local archival file">${fmtTime(h.start_sec)}</span>`
+          : `<button class="ts" data-act="open" data-i="${i}" title="Watch at ${fmtTime(h.start_sec)}">${fmtTime(h.start_sec)}</button>`}
+        <span class="snippet">${highlight(h.snippet, query)}</span>
+      </div>
+      <div class="actions">
+        ${isLocal ? '' : `<button class="act" data-act="open" data-i="${i}">Watch at ${fmtTime(h.start_sec)}</button>`}
+        <button class="act grab" data-act="grab" data-i="${i}">Grab ±4s clip + transcript</button>
+      </div>
+    </div>`;
+}
+
+function renderHits(hits) {
+  resultsEl._hits = hits;
+  allHits = hits;
+  const grouped = !groupedEl || groupedEl.checked;
+  const limitReached = hits.length >= currentLimit;
+  countEl.textContent = `${hits.length} hit${hits.length === 1 ? '' : 's'}${limitReached ? '+' : ''}`;
+
+  if (!hits.length) {
+    resultsEl.innerHTML = '<div class="empty">No transcript matches in selected channels.</div>';
+    return;
+  }
+
+  if (grouped) {
+    const groups = new Map();
+    hits.forEach((h, i) => {
+      const key = h.video_id;
+      if (!groups.has(key)) groups.set(key, { meta: h, items: [] });
+      groups.get(key).items.push([h, i]);
+    });
+    resultsEl.className = 'grouped' + (densityEl && densityEl.value === 'compact' ? ' compact' : '');
+    resultsEl.innerHTML = [...groups.values()].map((g, gi) => `
+      <details class="group" ${gi < 8 ? 'open' : ''}>
+        <summary>
+          <span class="ch">${esc(g.meta.channel_label)}</span>
+          <span class="date">${esc(fmtDate(g.meta.upload_date))}</span>
+          <span class="title">${esc(g.meta.title)}</span>
+          <span class="n">${g.items.length}×</span>
+        </summary>
+        <div class="hits">${g.items.map(([h, i]) => hitMarkup(h, i, activeQuery)).join('')}</div>
+      </details>`).join('');
+  } else {
+    resultsEl.className = 'flat' + (densityEl && densityEl.value === 'compact' ? ' compact' : '');
+    resultsEl.innerHTML = hits.map((h, i) =>
+      `<div class="group"><div class="hits">${hitMarkup(h, i, activeQuery)}</div></div>`
+    ).join('');
+  }
+
+  if (limitReached) {
+    const more = document.createElement('div');
+    more.className = 'more';
+    more.innerHTML = `<button type="button" id="loadmore">Load ${MORE_STEP} more</button>`;
+    more.querySelector('button').addEventListener('click', () => {
+      currentLimit += MORE_STEP;
+      runSearch();
+    });
+    resultsEl.appendChild(more);
+  }
+}
+
+function applyViewOptions() {
+  if (densityEl) {
+    resultsEl.classList.toggle('compact', densityEl.value === 'compact');
+  }
+}
+
 async function runSearch() {
   const q = qEl.value.trim();
+  activeQuery = q;
   if (!q) {
+    allHits = [];
+    resultsEl._hits = [];
     resultsEl.innerHTML = '<div class="empty">Type a phrase, e.g. <code>"network tokens remain valid"</code> or <code>account updater</code></div>';
     countEl.textContent = '';
     return;
   }
-  const params = new URLSearchParams({ q, limit: '60' });
+  const params = new URLSearchParams({ q, limit: String(currentLimit) });
   if (chEl.value) params.set('channel', chEl.value);
   if (fromEl && fromEl.value) params.set('from', fromEl.value.replace(/-/g, ''));
   if (toEl && toEl.value) params.set('to', toEl.value.replace(/-/g, ''));
   try {
     const { hits } = await api('/search?' + params.toString());
-    countEl.textContent = `${hits.length} hits`;
-    if (!hits.length) {
-      resultsEl.innerHTML = '<div class="empty">No transcript matches in selected channels.</div>';
-      return;
-    }
-    resultsEl.innerHTML = hits.map((h, i) => `
-      <div class="hit" data-i="${i}">
-        <div class="meta"><span class="ch">${esc(h.channel_label)}</span><span>${esc(h.upload_date || '')} · ${fmtTime(h.duration)}</span></div>
-        <div class="title">${esc(h.title)}</div>
-        <div class="snippet">${fmtTime(h.start_sec)} — ${highlight(h.snippet, q)}</div>
-        <div class="actions">
-          <button data-act="open" data-i="${i}">Watch at ${fmtTime(h.start_sec)}</button>
-          <button class="grab" data-act="grab" data-i="${i}">Grab ±4s clip + transcript</button>
-        </div>
-      </div>`).join('');
-    resultsEl._hits = hits;
+    renderHits(hits);
   } catch (e) {
     resultsEl.innerHTML = `<div class="error">${esc(e.message)}</div>`;
   }
 }
 
-resultsEl.addEventListener('click', async (ev) => {
-  const btn = ev.target.closest('button[data-act]');
-  if (!btn) return;
-  const hit = (resultsEl._hits || [])[Number(btn.dataset.i)];
-  if (!hit) return;
-  const start = Math.max(0, hit.start_sec - 4);
-  const end = Math.min(hit.duration || hit.end_sec + 4, hit.end_sec + 4);
+function bindEvents() {
+  resultsEl.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('button[data-act]');
+    if (!btn) return;
+    const hit = (resultsEl._hits || [])[Number(btn.dataset.i)];
+    if (!hit) return;
+    const start = Math.max(0, hit.start_sec - 4);
+    const end = Math.min(hit.duration || hit.end_sec + 4, hit.end_sec + 4);
 
-  if (btn.dataset.act === 'open') {
-    const url = `${hit.url}&t=${Math.floor(hit.start_sec)}s`;
-    if (chrome.tabs) await chrome.tabs.create({ url });
-    else window.open(url, '_blank');
-    return;
-  }
-  if (btn.dataset.act === 'grab') {
-    btn.disabled = true;
-    btn.textContent = 'Exporting…';
-    try {
-      const out = await api('/grab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ video_id: hit.video_id, start, end }),
-      });
-      btn.textContent = 'Saved ✓';
-      btn.title = out.path;
-      alert(`Clip + transcript + citation JSON saved:\n${out.path}\n\n${out.mp4}`);
-    } catch (e) {
-      btn.disabled = false;
-      btn.textContent = 'Grab failed';
-      alert(`Export failed: ${e.message}`);
+    if (btn.dataset.act === 'open') {
+      const url = `${hit.url}&t=${Math.floor(hit.start_sec)}s`;
+      if (chrome.tabs) await chrome.tabs.create({ url });
+      else window.open(url, '_blank');
+      return;
     }
-  }
-});
+    if (btn.dataset.act === 'grab') {
+      btn.disabled = true;
+      btn.textContent = 'Exporting…';
+      try {
+        const out = await api('/grab', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ video_id: hit.video_id, start, end }),
+        });
+        btn.textContent = 'Saved ✓';
+        btn.title = out.path;
+        alert(`Clip + transcript + citation JSON saved:\n${out.path}\n\n${out.mp4}`);
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Grab failed';
+        alert(`Export failed: ${e.message}`);
+      }
+    }
+  });
 
-let timer;
-qEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runSearch, 180); });
-chEl.addEventListener('change', runSearch);
-if (fromEl) fromEl.addEventListener('change', runSearch);
-if (toEl) toEl.addEventListener('change', runSearch);
-$('clear')?.addEventListener('click', () => {
-  qEl.value = ''; chEl.value = '';
-  if (fromEl) fromEl.value = '';
-  if (toEl) toEl.value = '';
-  runSearch();
-});
-$('openpanel')?.addEventListener('click', () => {
-  if (chrome.sidePanel) chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT });
-});
+  let timer;
+  qEl.addEventListener('input', () => {
+    clearTimeout(timer);
+    currentLimit = INITIAL_LIMIT;
+    timer = setTimeout(runSearch, 180);
+  });
+  chEl.addEventListener('change', () => { currentLimit = INITIAL_LIMIT; runSearch(); });
+  if (fromEl) fromEl.addEventListener('change', () => { currentLimit = INITIAL_LIMIT; runSearch(); });
+  if (toEl) toEl.addEventListener('change', () => { currentLimit = INITIAL_LIMIT; runSearch(); });
+  if (limitEl) limitEl.addEventListener('change', () => {
+    currentLimit = Number(limitEl.value) || INITIAL_LIMIT;
+    runSearch();
+  });
+  if (densityEl) densityEl.addEventListener('change', () => {
+    resultsEl.classList.toggle('compact', densityEl.value === 'compact');
+  });
+  if (groupedEl) groupedEl.addEventListener('change', runSearch);
+  $('clear')?.addEventListener('click', () => {
+    qEl.value = ''; chEl.value = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    currentLimit = INITIAL_LIMIT;
+    runSearch();
+  });
+  $('openpanel')?.addEventListener('click', () => {
+    if (chrome.sidePanel) chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT });
+  });
+  $('fulltab')?.addEventListener('click', () => {
+    const url = chrome.runtime?.getURL ? chrome.runtime.getURL('results.html') : 'results.html';
+    if (chrome.tabs) chrome.tabs.create({ url });
+    else window.open(url, '_blank');
+  });
+}
 
 init();

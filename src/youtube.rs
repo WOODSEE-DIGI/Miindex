@@ -14,6 +14,12 @@ pub struct VideoInfo {
     #[serde(default)]
     pub channel_id: Option<String>,
     #[serde(default)]
+    pub channel: Option<String>,
+    #[serde(default)]
+    pub uploader: Option<String>,
+    #[serde(default)]
+    pub channel_url: Option<String>,
+    #[serde(default)]
     pub duration: Option<f64>,
     #[serde(default)]
     pub upload_date: Option<String>,
@@ -34,6 +40,12 @@ pub struct FlatEntry {
     #[serde(default)]
     pub channel_id: Option<String>,
     #[serde(default)]
+    pub channel: Option<String>,
+    #[serde(default)]
+    pub uploader: Option<String>,
+    #[serde(default)]
+    pub channel_url: Option<String>,
+    #[serde(default)]
     pub duration: Option<f64>,
     #[serde(default)]
     pub timestamp: Option<i64>,
@@ -43,6 +55,42 @@ pub struct FlatEntry {
     pub description: Option<String>,
     #[serde(default)]
     pub tags: Option<Vec<String>>,
+}
+
+/// Resolve a channel identifier from a flat playlist entry: prefer ` UC...` ID,
+/// then extract from `channel_url`, then fall back to an `@handle`.
+pub fn entry_channel_id(entry: &FlatEntry) -> Option<String> {
+    if let Some(id) = entry.channel_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(id.to_string());
+    }
+    if let Some(url) = entry.channel_url.as_deref() {
+        if let Some(pos) = url.rfind("/channel/") {
+            let rest = &url[pos + "/channel/".len()..];
+            let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+            if id.starts_with("UC") && id.len() >= 20 {
+                return Some(id);
+            }
+        }
+    }
+    None
+}
+
+pub fn entry_channel_label(entry: &FlatEntry) -> Option<String> {
+    entry.channel.as_deref()
+        .or(entry.uploader.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+/// Normalize a playlist URL or bare `PL...` ID to a full YouTube playlist URL.
+pub fn playlist_url(input: &str) -> String {
+    let s = input.trim();
+    if s.starts_with("http://") || s.starts_with("https://") {
+        s.to_string()
+    } else {
+        format!("https://www.youtube.com/playlist?list={}", s.trim_start_matches("list="))
+    }
 }
 
 fn sanitize_stem(s: &str) -> String {
@@ -60,7 +108,6 @@ fn sanitize_stem(s: &str) -> String {
 /// Discover videos for one channel via its /videos tab. No API key required.
 /// `--flat-playlist` avoids downloading any media.
 pub fn discover(cfg: &Config, channel_id: &str, label: &str, limit: usize) -> Result<Vec<FlatEntry>> {
-    let url = format!("https://www.youtube.com/{}/videos", channel_id.trim_start_matches('@'));
     let channel_url = if channel_id.starts_with('@') {
         format!("https://www.youtube.com/{}/videos", channel_id)
     } else if channel_id.starts_with("UC") {
@@ -68,18 +115,38 @@ pub fn discover(cfg: &Config, channel_id: &str, label: &str, limit: usize) -> Re
     } else {
         format!("https://www.youtube.com/{}/videos", channel_id)
     };
-    let _ = url;
+    discover_url(cfg, &channel_url, label, Some(limit))
+}
+
+/// Discover videos from an existing YouTube playlist URL or bare `PL...` ID.
+/// Pass `None` for `limit` to read the whole playlist.
+pub fn discover_playlist(
+    cfg: &Config,
+    url_or_id: &str,
+    label: &str,
+    limit: Option<usize>,
+) -> Result<Vec<FlatEntry>> {
+    discover_url(cfg, &playlist_url(url_or_id), label, limit)
+}
+
+fn discover_url(
+    cfg: &Config,
+    url: &str,
+    label: &str,
+    limit: Option<usize>,
+) -> Result<Vec<FlatEntry>> {
+    let mut args = cfg.ytdlp_base_args();
+    args.push("--flat-playlist".into());
+    args.push("--dump-single-json".into());
+    if let Some(n) = limit {
+        args.push("--playlist-end".into());
+        args.push(n.to_string());
+    }
+    args.push("--ignore-errors".into());
+    args.push(url.to_string());
 
     let output = Command::new(&cfg.ytdlp)
-        .args([
-            "--no-update",
-            "--flat-playlist",
-            "--dump-single-json",
-            "--playlist-end",
-            &limit.to_string(),
-            "--ignore-errors",
-            &channel_url,
-        ])
+        .args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
@@ -118,13 +185,14 @@ pub fn fetch_details_and_captions(
 
     // yt-dlp suppresses subtitle file writing when --dump-single-json is present,
     // so metadata and captions are two lightweight calls (no media is downloaded).
+    let mut meta_args = cfg.ytdlp_base_args();
+    meta_args.extend([
+        "--skip-download".to_string(),
+        "--dump-single-json".to_string(),
+        url.clone(),
+    ]);
     let meta = Command::new(&cfg.ytdlp)
-        .args([
-            "--no-update",
-            "--skip-download",
-            "--dump-single-json",
-            &url,
-        ])
+        .args(&meta_args)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .output()
@@ -133,20 +201,21 @@ pub fn fetch_details_and_captions(
         .with_context(|| format!("parsing yt-dlp info for {}", video_id))?;
 
     // Prefer manual subtitles; fall back to auto-generated English captions.
+    let mut sub_args = cfg.ytdlp_base_args();
+    sub_args.extend([
+        "--skip-download".to_string(),
+        "--write-subs".to_string(),
+        "--write-auto-subs".to_string(),
+        "--sub-langs".to_string(),
+        "en.*,en".to_string(),
+        "--sub-format".to_string(),
+        "vtt".to_string(),
+        "--output".to_string(),
+        template_str,
+        url,
+    ]);
     let _subs = Command::new(&cfg.ytdlp)
-        .args([
-            "--no-update",
-            "--skip-download",
-            "--write-subs",
-            "--write-auto-subs",
-            "--sub-langs",
-            "en.*,en",
-            "--sub-format",
-            "vtt",
-            "--output",
-            &template_str,
-            &url,
-        ])
+        .args(&sub_args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -397,21 +466,22 @@ pub fn grab_clip(
     let json = cfg.clip_dir.join(format!("{}.citation.json", stem));
 
     let section = format!("*{:.3}-{:.3}", start, end);
+    let mut grab_args = cfg.ytdlp_base_args();
+    grab_args.extend([
+        "--download-sections".to_string(),
+        section,
+        "--force-keyframes-at-cuts".to_string(),
+        "-f".to_string(),
+        "bv*[height<=1080]+ba/b[height<=1080]/best".to_string(),
+        "--merge-output-format".to_string(),
+        "mp4".to_string(),
+        "--no-playlist".to_string(),
+        "--output".to_string(),
+        cfg.clip_dir.join(format!("{}.%(ext)s", stem)).to_string_lossy().into_owned(),
+        video.url.clone(),
+    ]);
     let output = Command::new(&cfg.ytdlp)
-        .args([
-            "--no-update",
-            "--download-sections",
-            &section,
-            "--force-keyframes-at-cuts",
-            "-f",
-            "bv*[height<=1080]+ba/b[height<=1080]/best",
-            "--merge-output-format",
-            "mp4",
-            "--no-playlist",
-            "--output",
-            &cfg.clip_dir.join(format!("{}.%(ext)s", stem)).to_string_lossy(),
-            &video.url,
-        ])
+        .args(&grab_args)
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .output()
@@ -494,5 +564,59 @@ pub fn grab_clip(
     std::fs::write(&json, serde_json::to_string_pretty(&citation)?)?;
 
     Ok(cfg.clip_dir.join(stem))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(channel_id: Option<&str>, channel_url: Option<&str>, channel: Option<&str>, uploader: Option<&str>) -> FlatEntry {
+        FlatEntry {
+            id: "abc123".into(),
+            title: None,
+            channel_id: channel_id.map(str::to_string),
+            channel: channel.map(str::to_string),
+            uploader: uploader.map(str::to_string),
+            channel_url: channel_url.map(str::to_string),
+            duration: None,
+            timestamp: None,
+            upload_date: None,
+            description: None,
+            tags: None,
+        }
+    }
+
+    #[test]
+    fn channel_id_prefers_explicit_field() {
+        let e = entry(Some("UCaaaaaaaaaaaaaaaaaaaaaa"), Some("https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb"), None, None);
+        assert_eq!(entry_channel_id(&e).as_deref(), Some("UCaaaaaaaaaaaaaaaaaaaaaa"));
+    }
+
+    #[test]
+    fn channel_id_falls_back_to_channel_url() {
+        let e = entry(None, Some("https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb/videos"), None, None);
+        assert_eq!(entry_channel_id(&e).as_deref(), Some("UCbbbbbbbbbbbbbbbbbbbbbb"));
+    }
+
+    #[test]
+    fn channel_id_none_for_handle_only_entry() {
+        let e = entry(None, Some("https://www.youtube.com/@smallcreator"), Some("Small Creator"), None);
+        assert_eq!(entry_channel_id(&e), None);
+        assert_eq!(entry_channel_label(&e).as_deref(), Some("Small Creator"));
+    }
+
+    #[test]
+    fn channel_label_falls_back_to_uploader() {
+        let e = entry(None, None, None, Some("Uploader Name"));
+        assert_eq!(entry_channel_label(&e).as_deref(), Some("Uploader Name"));
+    }
+
+    #[test]
+    fn playlist_url_accepts_id_and_full_url() {
+        assert_eq!(playlist_url("PL12345"), "https://www.youtube.com/playlist?list=PL12345");
+        assert_eq!(playlist_url("list=PL12345"), "https://www.youtube.com/playlist?list=PL12345");
+        let full = "https://www.youtube.com/playlist?list=PL12345&si=xyz";
+        assert_eq!(playlist_url(full), full);
+    }
 }
 

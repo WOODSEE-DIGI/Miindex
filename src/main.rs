@@ -1,5 +1,6 @@
 mod config;
 mod db;
+mod local_files;
 mod youtube;
 
 use anyhow::{Context, Result};
@@ -8,6 +9,7 @@ use axum::http::{HeaderValue, Method};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use clap::{Parser, Subcommand};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,6 +37,12 @@ enum Command {
         #[arg(long)]
         limit: Option<usize>,
     },
+    /// Transcribe and index local archival audio/video files with whisper.cpp.
+    SyncLocal {
+        /// Re-transcribe files already in the index.
+        #[arg(long)]
+        full: bool,
+    },
     /// Search transcripts, titles, descriptions and tags.
     Search {
         query: String,
@@ -55,8 +63,23 @@ enum Command {
     },
     /// Print index statistics.
     Stats,
+    /// Inspect or toggle creator-channel filter entries discovered from playlists.
+    Sources {
+        #[command(subcommand)]
+        action: SourceAction,
+    },
     /// Start the localhost HTTP bridge for the browser extension.
     Serve,
+}
+
+#[derive(Subcommand)]
+enum SourceAction {
+    /// List discovered creator channels and whether they are enabled.
+    List,
+    /// Enable syncing a discovered creator channel.
+    Enable { channel_id: String },
+    /// Stop syncing a discovered creator channel (existing indexed videos remain searchable).
+    Disable { channel_id: String },
 }
 
 #[derive(Clone)]
@@ -104,7 +127,13 @@ async fn main() -> Result<()> {
         .with_context(|| format!("loading config from {}. See README.md for the format.", cfg_path.display()))?;
 
     match cli.command {
-        Command::Sync { full, limit } => sync_all(&cfg, full, limit)?,
+        Command::Sync { full, limit } => {
+            sync_all(&cfg, full, limit)?;
+            if cfg.local_files.is_enabled() {
+                sync_local(&cfg, full)?;
+            }
+        }
+        Command::SyncLocal { full } => sync_local(&cfg, full)?,
         Command::Search {
             query,
             channel,
@@ -134,16 +163,128 @@ async fn main() -> Result<()> {
             let video = db::get_video(&conn, &video_id)?
                 .context("video not in index; run `newsindex sync` first")?;
             let segments = db::segments_for_video(&conn, &video_id)?;
-            let stem = youtube::grab_clip(&cfg, &video, &segments, start, end)?;
+            let stem = if video.url.starts_with("file://") || video.channel_id == "local" {
+                local_files::grab_clip(&cfg, &video, &segments, start, end)?
+            } else {
+                youtube::grab_clip(&cfg, &video, &segments, start, end)?
+            };
             println!("{}", stem.display());
         }
         Command::Stats => {
             let conn = db::open(&cfg.db_path)?;
             println!("{}", serde_json::to_string_pretty(&db::stats(&conn)?)?);
         }
+        Command::Sources { action } => {
+            let conn = db::open(&cfg.db_path)?;
+            match action {
+                SourceAction::List => {
+                    println!("{}", serde_json::to_string_pretty(&db::list_channel_sources(&conn, false)?)?);
+                }
+                SourceAction::Enable { channel_id } => {
+                    if !db::set_channel_source_enabled(&conn, &channel_id, true)? {
+                        anyhow::bail!("unknown channel source: {}", channel_id);
+                    }
+                    println!("enabled {}", channel_id);
+                }
+                SourceAction::Disable { channel_id } => {
+                    if !db::set_channel_source_enabled(&conn, &channel_id, false)? {
+                        anyhow::bail!("unknown channel source: {}", channel_id);
+                    }
+                    println!("disabled {}", channel_id);
+                }
+            }
+        }
         Command::Serve => serve(cfg).await?,
     }
     Ok(())
+}
+
+fn extract_channel_id_from_url(url: &str) -> Option<&str> {
+    let pos = url.rfind("/channel/")?;
+    let rest = &url[pos + "/channel/".len()..];
+    let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '-').unwrap_or(rest.len());
+    let id = &rest[..end];
+    (id.starts_with("UC") && id.len() >= 20).then_some(id)
+}
+
+/// Index one flat playlist entry using full metadata + reconstructed captions.
+/// Returns the real creator channel discovered from YouTube metadata, if any.
+fn index_entry(
+    conn: &mut rusqlite::Connection,
+    cfg: &config::Config,
+    temp: &std::path::Path,
+    entry: &youtube::FlatEntry,
+    fallback_channel_id: Option<&str>,
+    fallback_label: &str,
+    full: bool,
+) -> Result<Option<(String, String)>> {
+    if !full && db::has_video(conn, &entry.id)? {
+        // Even when the video is already indexed, make sure its creator channel is known.
+        let cid = youtube::entry_channel_id(entry);
+        let label = youtube::entry_channel_label(entry);
+        return Ok(match (cid, label) {
+            (Some(c), Some(l)) => Some((c, l)),
+            _ => None,
+        });
+    }
+    let upload_date = entry
+        .upload_date
+        .clone()
+        .or_else(|| entry.timestamp.and_then(|t| {
+            chrono::DateTime::from_timestamp(t, 0)
+                .map(|d| d.format("%Y%m%d").to_string())
+        }));
+    let (info, segments, source) =
+        match youtube::fetch_details_and_captions(cfg, &entry.id, temp) {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!("metadata failed for {}: {:#}", entry.id, e);
+                return Ok(None);
+            }
+        };
+    let final_date = info.upload_date.or(upload_date).or_else(|| {
+        info.timestamp.and_then(|t| {
+            chrono::DateTime::from_timestamp(t, 0)
+                .map(|d| d.format("%Y%m%d").to_string())
+        })
+    });
+    let channel_id = info.channel_id.as_deref()
+        .or(entry.channel_id.as_deref())
+        .or_else(|| info.channel_url.as_deref().and_then(extract_channel_id_from_url))
+        .or_else(|| entry.channel_url.as_deref().and_then(extract_channel_id_from_url))
+        .or(fallback_channel_id)
+        .unwrap_or("");
+    // Use the canonical label from channel_sources (config label wins), otherwise
+    // fall back to the creator's real YouTube name.
+    let canonical = conn.query_row(
+        "SELECT channel_label FROM channel_sources WHERE channel_id = ?1",
+        params![channel_id],
+        |r| r.get::<_, String>(0),
+    ).ok();
+    let channel_label = canonical.as_deref()
+        .or(info.channel.as_deref())
+        .or(info.uploader.as_deref())
+        .or(entry.channel.as_deref())
+        .or(entry.uploader.as_deref())
+        .unwrap_or(fallback_label);
+    let video = youtube::build_video(
+        cfg,
+        &info.id,
+        info.title.as_deref().or(entry.title.as_deref()),
+        Some(channel_id),
+        channel_label,
+        final_date.as_deref(),
+        info.duration.or(entry.duration),
+        info.description.as_deref().or(entry.description.as_deref()),
+        info.tags.as_deref().or(entry.tags.as_deref()),
+        Some(source),
+    );
+    db::upsert_video(conn, &video, &segments)?;
+    Ok(if !channel_id.is_empty() {
+        Some((channel_id.to_string(), channel_label.to_string()))
+    } else {
+        None
+    })
 }
 
 fn sync_all(cfg: &config::Config, full: bool, limit: Option<usize>) -> Result<()> {
@@ -151,62 +292,118 @@ fn sync_all(cfg: &config::Config, full: bool, limit: Option<usize>) -> Result<()
     let temp = cfg.db_path.with_extension("subs");
     let per_channel = limit.unwrap_or(cfg.max_per_channel);
 
+    // Register config channels first so their labels take precedence when
+    // YouTube reports a slightly different channel name (e.g. parentheses).
     for ch in &cfg.channels {
-        info!("discovering {} ({})", ch.label, ch.id);
-        let entries = match youtube::discover(cfg, &ch.id, &ch.label, per_channel) {
+        db::upsert_channel_source(&conn, &ch.id, &ch.label, "config")?;
+    }
+
+    // 1. Index videos from configured playlists and register their creator channels.
+    for pl in &cfg.playlists {
+        let pl_label = if pl.label.is_empty() {
+            youtube::playlist_url(&pl.url)
+        } else {
+            pl.label.clone()
+        };
+        info!("discovering playlist {}", pl_label);
+        let entries = match youtube::discover_playlist(cfg, &pl.url, &pl_label, pl.max_videos) {
             Ok(e) => e,
             Err(e) => {
-                tracing::warn!("skipping {}: {:#}", ch.label, e);
+                tracing::warn!("skipping playlist {}: {:#}", pl_label, e);
                 continue;
             }
         };
         let mut added = 0usize;
-        for entry in entries {
+        let mut creators: Vec<(String, String)> = Vec::new();
+        for entry in &entries {
+            match index_entry(&mut conn, cfg, &temp, entry, None, &pl_label, full) {
+                Ok(Some(creator)) => {
+                    if pl.discover_creators {
+                        creators.push(creator);
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => tracing::warn!("indexing playlist video {}: {:#}", entry.id, e),
+            }
+            if db::has_video(&conn, &entry.id)? {
+                added += 1;
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut added_channels = 0usize;
+        for (cid, label) in creators {
+            if !seen.insert(cid.clone()) {
+                continue;
+            }
+            if let Some(cap) = pl.max_channels {
+                if added_channels >= cap {
+                    break;
+                }
+            }
+            db::upsert_channel_source(&conn, &cid, &label, "playlist")?;
+            added_channels += 1;
+        }
+        info!(
+            "{}: {} videos in index, {} creator channels registered",
+            pl_label, added, added_channels
+        );
+    }
+
+    // 2. Sync full-channel sources from config only. Creator channels discovered from
+    // playlists are provenance/filter sources — their videos enter the index strictly via
+    // playlist membership, keeping the index focused on curated content rather than every
+    // upload from large channels.
+    let sources: Vec<(String, String)> = cfg.channels.iter()
+        .map(|c| (c.id.clone(), c.label.clone()))
+        .collect();
+
+    for (id, label) in sources {
+        info!("discovering {} ({})", label, id);
+        let entries = match youtube::discover(cfg, &id, &label, per_channel) {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::warn!("skipping {}: {:#}", label, e);
+                continue;
+            }
+        };
+        let mut added = 0usize;
+        for entry in &entries {
             if !full && db::has_video(&conn, &entry.id)? {
                 continue;
             }
-            let upload_date = entry
-                .upload_date
-                .or_else(|| entry.timestamp.and_then(|t| {
-                    chrono::DateTime::from_timestamp(t, 0)
-                        .map(|d| d.format("%Y%m%d").to_string())
-                }));
-            let (info, segments, source) =
-                match youtube::fetch_details_and_captions(cfg, &entry.id, &temp) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        tracing::warn!("metadata failed for {}: {:#}", entry.id, e);
-                        continue;
-                    }
-                };
-            let final_date = info.upload_date.or(upload_date).or_else(|| {
-                info.timestamp.and_then(|t| {
-                    chrono::DateTime::from_timestamp(t, 0)
-                        .map(|d| d.format("%Y%m%d").to_string())
-                })
-            });
-            let video = youtube::build_video(
-                cfg,
-                &info.id,
-                info.title.as_deref().or(entry.title.as_deref()),
-                info.channel_id
-                    .as_deref()
-                    .or(entry.channel_id.as_deref())
-                    .or(Some(&ch.id)),
-                &ch.label,
-                final_date.as_deref(),
-                info.duration.or(entry.duration),
-                info.description.as_deref().or(entry.description.as_deref()),
-                info.tags.as_deref().or(entry.tags.as_deref()),
-                Some(source),
-            );
-            db::upsert_video(&mut conn, &video, &segments)?;
-            added += 1;
+            match index_entry(&mut conn, cfg, &temp, entry, Some(&id), &label, full) {
+                Ok(_) => added += 1,
+                Err(e) => tracing::warn!("indexing {}: {:#}", entry.id, e),
+            }
         }
-        info!("{}: indexed {} new/updated videos", ch.label, added);
+        info!("{}: indexed {} new/updated videos", label, added);
     }
     let _ = std::fs::remove_dir_all(&temp);
     println!("{}", serde_json::to_string_pretty(&db::stats(&conn)?)?);
+    Ok(())
+}
+
+fn sync_local(cfg: &config::Config, full: bool) -> Result<()> {
+    let mut conn = db::open(&cfg.db_path)?;
+    let temp = cfg.db_path.with_extension("local-tmp");
+    let files = local_files::scan_dirs(&cfg.local_files)?;
+    let mut added = 0usize;
+    for path in &files {
+        let id = local_files::local_video_id(&path.canonicalize().unwrap_or_else(|_| path.to_path_buf()));
+        if !full && db::has_video(&conn, &id)? {
+            continue;
+        }
+        match local_files::index_file(&cfg.local_files, &cfg.ffmpeg, path, &temp) {
+            Ok((video, segments)) => {
+                db::upsert_video(&mut conn, &video, &segments)?;
+                added += 1;
+                info!("local: indexed {} ({} segments)", video.title, segments.len());
+            }
+            Err(e) => tracing::warn!("local: failed {}: {:#}", path.display(), e),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&temp);
+    info!("local_files: indexed {}/{} files", added, files.len());
     Ok(())
 }
 
@@ -249,8 +446,32 @@ async fn api_stats(State(state): State<AppState>) -> Result<Json<serde_json::Val
     Ok(Json(db::stats(&conn).map_err(internal)?))
 }
 
-async fn api_channels(State(state): State<AppState>) -> Json<serde_json::Value> {
-    Json(serde_json::to_value(&state.cfg.channels).unwrap_or_default())
+async fn api_channels(State(state): State<AppState>) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<ApiError>)> {
+    let conn = db::open(&state.db_path).map_err(internal)?;
+    let mut channels = state.cfg.channels.clone();
+    let has_local = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM videos WHERE channel_id = 'local')",
+        [], |r| r.get::<_, i64>(0),
+    ).unwrap_or(0) > 0;
+    if has_local && !channels.iter().any(|c| c.id == "local") {
+        channels.push(config::Channel {
+            id: "local".into(),
+            label: "Local archive".into(),
+            tag: "local".into(),
+        });
+    }
+    let discovered = db::list_channel_sources(&conn, true).map_err(internal)?;
+    let mut seen: std::collections::HashSet<String> = channels.iter().map(|c| c.id.clone()).collect();
+    for src in discovered {
+        if seen.insert(src.channel_id.clone()) {
+            channels.push(config::Channel {
+                id: src.channel_id,
+                label: src.channel_label,
+                tag: "playlist".into(),
+            });
+        }
+    }
+    Ok(Json(serde_json::to_value(channels).unwrap_or_default()))
 }
 
 async fn api_search(
@@ -301,8 +522,11 @@ async fn api_grab(
             )
         })?;
     let segments = db::segments_for_video(&conn, &body.video_id).map_err(internal)?;
-    let stem = youtube::grab_clip(&state.cfg, &video, &segments, body.start, body.end)
-        .map_err(internal)?;
+    let stem = if video.url.starts_with("file://") || video.channel_id == "local" {
+        local_files::grab_clip(&state.cfg, &video, &segments, body.start, body.end)
+    } else {
+        youtube::grab_clip(&state.cfg, &video, &segments, body.start, body.end)
+    }.map_err(internal)?;
     Ok(Json(serde_json::json!({
         "path": stem.to_string_lossy(),
         "mp4": format!("{}.mp4", stem.display()),
@@ -317,4 +541,19 @@ fn internal(e: anyhow::Error) -> (axum::http::StatusCode, Json<ApiError>) {
         axum::http::StatusCode::INTERNAL_SERVER_ERROR,
         Json(ApiError { error: format!("{:#}", e) }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_id_from_youtube_url() {
+        assert_eq!(
+            extract_channel_id_from_url("https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb/videos"),
+            Some("UCbbbbbbbbbbbbbbbbbbbbbb")
+        );
+        assert_eq!(extract_channel_id_from_url("https://www.youtube.com/@handle/videos"), None);
+        assert_eq!(extract_channel_id_from_url("https://www.youtube.com/channel/UCshort"), None);
+    }
 }

@@ -22,11 +22,13 @@ NewsIndex/
 │   ├── main.rs              # CLI + localhost HTTP bridge (127.0.0.1:18765)
 │   ├── config.rs
 │   ├── db.rs                # SQLite schema, FTS5 search, stats
-│   └── youtube.rs           # yt-dlp discovery, VTT reconstruction, clip export
+│   ├── youtube.rs           # yt-dlp discovery, VTT reconstruction, clip export
+│   └── local_files.rs       # on-device whisper.cpp transcription + local clip export
 ├── extension/
 │   ├── manifest.json        # Manifest V3 (Chrome / Edge / Brave; Safari with tweak)
-│   ├── sidepanel.html       # side panel UI
-│   ├── popup.html           # compact popup UI
+│   ├── sidepanel.html       # side panel UI (grouped results + view controls)
+│   ├── results.html         # full-window results view for large result sets
+│   ├── popup.html           # compact popup launcher
 │   ├── panel.js / panel.css
 │   └── background.js
 ├── data/newsindex.sqlite    # local index (created on first sync)
@@ -38,6 +40,7 @@ NewsIndex/
 - **Rust** (`cargo`, `rustc`) — to build
 - **`yt-dlp`** — for discovery, subtitles and clip download (`brew install yt-dlp`)
 - **`ffmpeg`** — for H.264/AAC normalisation (`brew install ffmpeg`)
+- **Optional for archival local files:** `whisper-cli` (`brew install whisper.cpp`) + a ggml model (e.g. `data/models/ggml-base.en.bin` from Hugging Face `ggerganov/whisper.cpp`)
 
 ## Build
 
@@ -48,7 +51,7 @@ cargo build --release
 
 The binary is `target/release/newsindex` (or `newsindex.exe` on Windows). Optionally copy it to `/usr/local/bin` or `~/.local/bin` so `newsindex` works from anywhere.
 
-## Configure channels
+## Configure channels and playlists
 
 Edit `config.json`. Use **channel IDs** (`UC...`), not handles, when a handle is ambiguous — `@abcnews` is ABC News (US), not ABC News Australia. Verified IDs for this project:
 
@@ -65,6 +68,60 @@ yt-dlp --flat-playlist --dump-single-json --playlist-end 1 "https://www.youtube.
 *ABC The Business* is a segment on ABC News Australia, not a separate YouTube channel — its videos are already included.
 
 Paths (`clip_dir`, `db_path`) are relative to `NewsIndex/`, so the folder can be moved between machines.
+
+### Seed from an existing YouTube playlist (small creators, any topic)
+
+Add a `playlists` array to `config.json`. Each playlist is a **curated video source** (every video in it gets indexed) and a **creator-provenance seed**: the real creator channel of each video is registered in SQLite so it shows up in the extension's channel filter. Only videos in your playlists are pulled for those creators — `sync` does **not** bulk-crawl their entire upload history, keeping the index focused on the content you actually chose, whether the creator is small or large. To follow a creator's full channel, add it explicitly to `channels`.
+
+```json
+"playlists": [
+  {
+    "url": "https://www.youtube.com/playlist?list=PL...",
+    "label": "My skill library",
+    "discover_creators": true,
+    "max_channels": 100,
+    "max_videos": null
+  }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `url` | Full playlist URL, or just the `PL...` ID |
+| `label` | Optional name used in logs |
+| `discover_creators` | Default `true`; register each video's creator channel as a filterable source |
+| `max_channels` | Optional cap on creator channels added from this playlist |
+| `max_videos` | Optional cap on videos read from the playlist (`null` = all) |
+
+Discovered creator channels are stored in the local SQLite DB (`channel_sources`), not written back to `config.json`. They appear automatically in the extension's channel filter. Manage them with:
+
+```bash
+newsindex --config config.json sources list
+newsindex --config config.json sources disable UCxxxxxxxxxxxxxxxxxxxxxx
+newsindex --config config.json sources enable  UCxxxxxxxxxxxxxxxxxxxxxx
+```
+
+Disabling a creator hides it from the extension's channel filter; its already-indexed videos remain searchable under All channels, and playlist membership remains a source (playlist videos are still indexed even if their creator channel is disabled).
+
+If YouTube triggers a bot check (`Sign in to confirm you're not a bot`), set `"cookies_from_browser": "chrome"` (or `"brave"`, `"safari"`, etc.) in `config.json` to pass `--cookies-from-browser` to `yt-dlp`. For large syncs, `"ytdlp_sleep": 1.5` adds a delay between video requests to avoid YouTube's rate limit. Keep both unset if you don't need them.
+
+### Local archival footage (pre-YouTube / NFSA / ABC Archives)
+
+Files you obtain from broadcast archives can be transcribed **on-device** with `whisper.cpp` and indexed into the same SQLite FTS5 database, so `/search` and clip export work identically.
+
+```json
+"local_files": {
+  "dirs": ["../Archive Clips"],
+  "whisper_cli": "whisper-cli",
+  "model": "data/models/ggml-base.en.bin",
+  "language": "en"
+}
+```
+
+- `dirs` are scanned recursively for `mp4/mov/mkv/m4v/mp3/wav/m4a/aac/flac` (override with `extensions`).
+- Put an optional `<filename>.meta.json` beside a media file to supply `title`, `channel_label`, `source_url` (e.g. the NFSA catalogue URL), `upload_date`, `duration`, `description`.
+- `sync-local` transcribes new files and adds them as `"Local archive"` (or the sidecar's `channel_label`); `sync-local --full` re-transcribes everything. `sync` also runs `sync-local` when configured.
+- **Grab** on a local hit cuts the original local file with `ffmpeg` and writes the same `.mp4`, `.transcript.txt`, `.citation.json` trio. The extension hides the "Watch at" button for local hits (browsers cannot open `file://` URLs) but keeps Grab working.
 
 ## Commands
 
@@ -88,6 +145,14 @@ newsindex --config config.json grab VIDEO_ID 12.5 22.0
 # Index stats
 newsindex --config config.json stats
 
+# Inspect / toggle creator channels discovered from playlists
+newsindex --config config.json sources list
+newsindex --config config.json sources disable CHANNEL_ID
+
+# Transcribe and index local archival media files (whisper.cpp)
+newsindex --config config.json sync-local
+newsindex --config config.json sync-local --full
+
 # Start the localhost bridge for the browser extension
 newsindex --config config.json serve
 ```
@@ -100,6 +165,14 @@ newsindex --config config.json serve
 4. Run `newsindex --config config.json serve` in the background (leave it running while you use the extension).
 5. Click the NewsIndex toolbar icon, or press **Alt+Shift+N** to open the side panel.
 6. Type an exact phrase in quotes, filter by channel/date, click **Watch at MM:SS** to jump straight to the moment, or **Grab ±4s clip + transcript** to export.
+
+### Working with lots of results
+
+- **Full tab ↗** (side panel / popup) opens `results.html` in a full browser tab for much more reading room; the side panel itself also expands when you drag its divider.
+- **Group by video** (on by default) collapses repeated video titles into one collapsible section per video with a hit count (`18×`), so 60 hits from 4 videos become 4 scannable rows.
+- **Show 60 / 120 / 250 / 500** sets the initial result cap; **Load N more** appends the next page when more matches exist.
+- **Density: Compact** tightens row padding for maximum hits on screen.
+- Click a timestamp (`04:00`) or **Watch at MM:SS** to jump to that moment.
 
 The extension talks only to `http://127.0.0.1:18765`. The bridge has an explicit extension-origin CORS allowlist, so ordinary web pages cannot read your local index. If you change `port` in `config.json`, update `const BASE` in `extension/panel.js` to match.
 
