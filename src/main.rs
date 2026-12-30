@@ -317,6 +317,11 @@ fn sync_all(cfg: &config::Config, full: bool, limit: Option<usize>) -> Result<()
 
     // 1. Index videos from configured playlists and register their creator channels.
     for pl in &cfg.playlists {
+        // Instagram collections and local folders are captured passively by the
+        // extension / local_files adapter, not via yt-dlp playlist discovery.
+        if pl.url.contains("instagram.com/") {
+            continue;
+        }
         let pl_label = if pl.label.is_empty() {
             youtube::playlist_url(&pl.url)
         } else {
@@ -625,6 +630,21 @@ async fn api_put_config(
     Ok(Json(serde_json::json!({"ok": true, "config": cfg})))
 }
 
+/// Recognize `https://www.instagram.com/<user>/saved/<year>/<id>/` and return
+/// (collection_id, collection_id, canonical_url). No regex crate needed.
+fn regex_free_instagram_collection(input: &str) -> Option<(String, String, String)> {
+    let rest = input.trim().trim_start_matches("https://").trim_start_matches("http://");
+    let rest = rest.strip_prefix("www.instagram.com/")?;
+    let parts: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+    if parts.len() >= 4 && parts[1] == "saved" && parts[2].len() == 4 && parts[2].chars().all(|c| c.is_ascii_digit()) {
+        let id = parts[3].to_string();
+        let url = format!("https://www.instagram.com/{}/saved/{}/{}/", parts[0], parts[2], id);
+        Some((id.clone(), id, url))
+    } else {
+        None
+    }
+}
+
 #[derive(Deserialize)]
 struct ResolveQuery {
     url: String,
@@ -641,6 +661,17 @@ async fn api_resolve(
         return Err(bad_request("url is required"));
     }
     let cfg = state.cfg.read().map_err(|_| internal(anyhow::anyhow!("config lock poisoned")))?.clone();
+
+    // Instagram saved collection URL, e.g. /<user>/saved/<year>/<collection_id>/
+    if let Some(m) = regex_free_instagram_collection(input) {
+        return Ok(Json(serde_json::json!({
+            "kind": "collection",
+            "id": m.1,
+            "label": format!("Instagram Saved {}", m.0),
+            "url": m.2,
+            "platform": "instagram",
+        })));
+    }
 
     // Bare IDs / handles can be resolved without a network call.
     if input.starts_with("PL") && !input.contains('/') {

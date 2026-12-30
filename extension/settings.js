@@ -36,7 +36,9 @@ function renderPlaylists() {
     <div class="row">
       <span class="tag">${esc(p.label || p.url)}</span>
       <code>${esc(p.url)}</code>
-      <span class="hint">${p.discover_creators === false ? 'creators off' : 'creators on'}</span>
+      ${p.url.includes('instagram.com/')
+        ? `<span class="hint">passive capture — <a href="${esc(p.url)}" target="_blank" rel="noopener">open &amp; scroll ↗</a></span>`
+        : `<span class="hint">${p.discover_creators === false ? 'creators off' : 'creators on'}</span>`}
       <button type="button" data-del-playlist="${i}">Remove</button>
     </div>`).join('') || '<div class="hint">No playlists configured.</div>';
 }
@@ -256,7 +258,7 @@ $('pl-add').addEventListener('click', async () => {
   if (!raw) return;
   try {
     const info = await api('/resolve?' + new URLSearchParams({ url: raw }));
-    if (info.kind !== 'playlist') throw new Error('That looks like a channel, not a playlist');
+    if (!['playlist', 'collection'].includes(info.kind)) throw new Error('That is neither a playlist nor a collection');
     if (!cfg.playlists.some(p => p.url.includes(info.id))) {
       cfg.playlists.push({ url: info.url, label: label || info.label || info.id, discover_creators: true });
     }

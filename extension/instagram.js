@@ -19,11 +19,26 @@
 
   function sourceFromPath() {
     const p = location.pathname.toLowerCase();
+    const m = p.match(/\/saved\/\d{4}\/(\d+)/);
+    if (m) {
+      const name = collectionName();
+      return name ? `Saved / ${name}` : `Saved / ${m[1]}`;
+    }
     if (p.startsWith('/saved')) return 'Saved';
     if (p.startsWith('/likes') || p.startsWith('/accounts/activity')) return 'Liked';
     if (p.startsWith('/reels')) return 'Reels';
     if (p.startsWith('/p/')) return 'Post';
     return 'Feed';
+  }
+
+  function collectionName() {
+    // Instagram renders the collection title in the Saved collection header.
+    const candidates = document.querySelectorAll('h1, h2, [role="heading"], [data-testid="collection-title"]');
+    for (const el of candidates) {
+      const t = clean(el.innerText || el.textContent);
+      if (t && t.length < 80 && !/^(saved|collections|all posts)$/i.test(t)) return t;
+    }
+    return '';
   }
 
   function shortcodeFromHref(href) {
