@@ -314,6 +314,12 @@ $('channels-list').addEventListener('click', (e) => {
   renderChannels();
 });
 $('playlists-list').addEventListener('click', (e) => {
+  const openBtn = e.target.closest('button[data-open-url]');
+  if (openBtn) {
+    if (chrome.tabs) chrome.tabs.create({ url: openBtn.dataset.openUrl, active: true });
+    else window.open(openBtn.dataset.openUrl, '_blank');
+    return;
+  }
   const btn = e.target.closest('button[data-del-playlist]');
   if (!btn) return;
   cfg.playlists.splice(Number(btn.dataset.delPlaylist), 1);

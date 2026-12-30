@@ -8,7 +8,7 @@ mod youtube;
 
 use anyhow::{Context, Result};
 use axum::extract::{Query, State};
-use axum::http::{HeaderValue, Method};
+use axum::http::Method;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use clap::{Parser, Subcommand};
@@ -443,13 +443,19 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         sync: Arc::new(tokio::sync::Mutex::new(SyncStatus::default())),
     };
 
-    // Only the local extension origin may call this server. No wildcard origins.
+    // Extension pages have host_permissions, but content scripts run under the
+    // page's origin (e.g. instagram.com) and need CORS for /capture endpoints.
     let cors = CorsLayer::new()
-        .allow_origin([
-            "chrome-extension://*".parse::<HeaderValue>()?,
-            "moz-extension://*".parse::<HeaderValue>()?,
-            "safari-extension://*".parse::<HeaderValue>()?,
-        ])
+        .allow_origin(tower_http::cors::AllowOrigin::predicate(|origin, req| {
+            let path = req.uri.path();
+            let s = origin.to_str().unwrap_or("");
+            let is_extension = s.starts_with("chrome-extension://")
+                || s.starts_with("moz-extension://")
+                || s.starts_with("safari-extension://");
+            let is_capture_page = path.starts_with("/capture")
+                && (s == "https://www.instagram.com" || s == "http://www.instagram.com");
+            is_extension || is_capture_page
+        }))
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::OPTIONS])
         .allow_headers(Any);
 
