@@ -37,7 +37,7 @@ function renderPlaylists() {
       <span class="tag">${esc(p.label || p.url)}</span>
       <code>${esc(p.url)}</code>
       ${p.url.includes('instagram.com/')
-        ? `<span class="hint">passive capture — <button type="button" data-open-url="${esc(p.url)}" class="linkbtn">open &amp; scroll ↗</button></span>`
+        ? `<span class="hint">passive capture — <button type="button" data-open-url="${esc(p.url)}" title="${esc(p.url)}" class="linkbtn">open &amp; scroll ↗</button> <button type="button" data-copy-url="${esc(p.url)}" title="Copy link" class="linkbtn">copy</button></span>`
         : `<span class="hint">${p.discover_creators === false ? 'creators off' : 'creators on'}</span>`}
       <button type="button" data-del-playlist="${i}">Remove</button>
     </div>`).join('') || '<div class="hint">No playlists configured.</div>';
@@ -316,8 +316,16 @@ $('channels-list').addEventListener('click', (e) => {
 $('playlists-list').addEventListener('click', (e) => {
   const openBtn = e.target.closest('button[data-open-url]');
   if (openBtn) {
+    setStatus(`opening ${openBtn.dataset.openUrl.slice(0, 70)}`, 'ok');
     if (chrome.tabs) chrome.tabs.create({ url: openBtn.dataset.openUrl, active: true });
     else window.open(openBtn.dataset.openUrl, '_blank');
+    return;
+  }
+  const copyBtn = e.target.closest('button[data-copy-url]');
+  if (copyBtn) {
+    navigator.clipboard.writeText(copyBtn.dataset.copyUrl)
+      .then(() => setStatus('link copied', 'ok'))
+      .catch(() => alert(copyBtn.dataset.copyUrl));
     return;
   }
   const btn = e.target.closest('button[data-del-playlist]');
