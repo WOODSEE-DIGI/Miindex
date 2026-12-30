@@ -120,6 +120,18 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
             added_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS channel_source_memberships (
+            channel_id TEXT NOT NULL,
+            collection TEXT NOT NULL,
+            PRIMARY KEY (channel_id, collection)
+        );
+
+        CREATE TABLE IF NOT EXISTS video_collections (
+            video_id TEXT NOT NULL,
+            collection TEXT NOT NULL,
+            PRIMARY KEY (video_id, collection)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id, start_sec);
         CREATE INDEX IF NOT EXISTS idx_videos_channel ON videos(channel_id, upload_date);
         ",
@@ -173,6 +185,35 @@ pub struct ChannelSource {
     pub origin: String,
     pub enabled: bool,
     pub added_at: String,
+    #[serde(default)]
+    pub collections: Vec<String>,
+}
+
+pub fn add_channel_source_membership(conn: &Connection, channel_id: &str, collection: &str) -> Result<()> {
+    if channel_id.trim().is_empty() || collection.trim().is_empty() {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT OR IGNORE INTO channel_source_memberships (channel_id, collection) VALUES (?1, ?2)",
+        params![channel_id, collection],
+    )?;
+    Ok(())
+}
+
+pub fn add_video_collection(conn: &Connection, video_id: &str, collection: &str) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO video_collections (video_id, collection) VALUES (?1, ?2)",
+        params![video_id, collection],
+    )?;
+    Ok(())
+}
+
+pub fn channel_source_memberships(conn: &Connection, channel_id: &str) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT collection FROM channel_source_memberships WHERE channel_id = ?1 ORDER BY collection",
+    )?;
+    let rows = stmt.query_map(params![channel_id], |r| r.get(0))?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().context("reading memberships")
 }
 
 /// Register (or refresh the display label of) a creator channel discovered from a playlist.
@@ -212,12 +253,15 @@ pub fn list_channel_sources(conn: &Connection, enabled_only: bool) -> Result<Vec
     };
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |r| {
+        let channel_id: String = r.get(0)?;
+        let collections = channel_source_memberships(conn, &channel_id).unwrap_or_default();
         Ok(ChannelSource {
-            channel_id: r.get(0)?,
+            channel_id,
             channel_label: r.get(1)?,
             origin: r.get(2)?,
             enabled: r.get(3)?,
             added_at: r.get(4)?,
+            collections,
         })
     })?;
     rows.collect::<rusqlite::Result<Vec<_>>>()

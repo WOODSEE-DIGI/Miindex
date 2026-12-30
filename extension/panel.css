@@ -115,8 +115,20 @@ body.settings main { display:flex; flex-direction:column; gap:14px; max-width:96
 .card h3 { font-size:13px; margin:14px 0 6px; color:var(--accent); }
 .hint { font-size:11px; color:var(--muted); margin:4px 0; }
 .badge { font-size:10px; padding:1px 6px; border-radius:4px; background:#262b34; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
-.scroll-rows { max-height:360px; overflow-y:auto; }
-#filter-search { width:100%; margin:8px 0 4px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; font-size:12px; }
+.pill { display:inline-block; font-size:10px; padding:2px 7px; margin:1px 3px 1px 0; border-radius:10px; background:#262b34; border:1px solid var(--line); color:#cbd5e1; white-space:nowrap; }
+#filter-search { width:100%; margin:8px 0 10px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; font-size:12px; }
+.table.wrap { max-height:440px; overflow:auto; border:1px solid var(--line); border-radius:6px; }
+table.publishers { width:100%; border-collapse:collapse; font-size:12px; }
+table.publishers thead th { position:sticky; top:0; background:var(--panel-2); text-align:left; font-size:11px; color:var(--muted); font-weight:600; padding:8px 10px; border-bottom:1px solid var(--line); z-index:1; }
+table.publishers td { padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+table.publishers tr:last-child td { border-bottom:0; }
+table.publishers code { font-size:10px; color:var(--muted); overflow-wrap:anywhere; }
+table.publishers button { background:#262b34; color:var(--accent); border:1px solid var(--accent); border-radius:5px; padding:4px 9px; font:inherit; font-size:11px; cursor:pointer; white-space:nowrap; }
+table.publishers button:hover { background:rgba(245,158,11,.15); }
+.col-show { width:48px; }
+.col-type { width:90px; }
+.col-collections { width:36%; }
+.col-action { width:90px; }
 .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:5px 0; border-bottom:1px solid var(--line); font-size:12px; }
 .row:last-child { border-bottom:0; }
 .row code, .row .tag { overflow-wrap:anywhere; }

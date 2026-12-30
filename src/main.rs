@@ -327,6 +327,7 @@ fn sync_all(cfg: &config::Config, full: bool, limit: Option<usize>) -> Result<()
         let mut added = 0usize;
         let mut creators: Vec<(String, String)> = Vec::new();
         for entry in &entries {
+            db::add_video_collection(&conn, &entry.id, &pl_label)?;
             match index_entry(&mut conn, cfg, &temp, entry, None, &pl_label, full) {
                 Ok(Some(creator)) => {
                     if pl.discover_creators {
@@ -352,6 +353,7 @@ fn sync_all(cfg: &config::Config, full: bool, limit: Option<usize>) -> Result<()
                 }
             }
             db::upsert_channel_source(&conn, &cid, &label, "playlist")?;
+            db::add_channel_source_membership(&conn, &cid, &pl_label)?;
             added_channels += 1;
         }
         info!(

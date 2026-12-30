@@ -82,12 +82,18 @@ async function loadSources() {
     const configIds = new Set((cfg.channels || []).map(c => c.id));
     const enabled = new Map(sources.map(s => [s.channel_id, s]));
     // Build the exact list the search dropdown shows, in the same order.
-    filterEntries = channels.map(ch => ({
-      id: ch.id,
-      label: ch.label,
-      kind: configIds.has(ch.id) || ch.id === 'local' ? 'channel' : 'creator',
-      enabled: configIds.has(ch.id) || ch.id === 'local' ? true : (enabled.get(ch.id)?.enabled ?? true),
-    }));
+    filterEntries = channels.map(ch => {
+      const src = enabled.get(ch.id);
+      const tracked = configIds.has(ch.id) || ch.id === 'local';
+      return {
+        id: ch.id,
+        label: ch.label,
+        kind: tracked ? 'account' : 'discovered',
+        collections: src?.collections || [],
+        url: ch.id === 'local' ? '' : (tracked ? '' : `https://www.youtube.com/channel/${ch.id}/videos`),
+        enabled: tracked ? true : (src?.enabled ?? true),
+      };
+    });
     $('filter-count').textContent = String(filterEntries.length);
     renderFilterList();
   } catch (_) {}
@@ -95,15 +101,33 @@ async function loadSources() {
 
 function renderFilterList() {
   const needle = ($('filter-search').value || '').trim().toLowerCase();
-  const rows = filterEntries.filter(e => e.label.toLowerCase().includes(needle) || e.id.toLowerCase().includes(needle));
+  const rows = filterEntries.filter(e =>
+    e.label.toLowerCase().includes(needle) ||
+    e.id.toLowerCase().includes(needle) ||
+    e.collections.some(c => c.toLowerCase().includes(needle)));
   $('sources-list').innerHTML = rows.map(e => `
-    <div class="row">
-      <label><input type="checkbox" data-source="${esc(e.id)}" ${e.enabled ? 'checked' : ''} ${e.kind === 'channel' ? 'disabled' : ''}>
-      <span class="tag">${esc(e.label)}</span></label>
-      <span class="badge">${e.kind}</span>
-      <code>${esc(e.id)}</code>
-    </div>`).join('') || '<div class="hint">No matching channels.</div>';
+    <tr>
+      <td><input type="checkbox" data-source="${esc(e.id)}" ${e.enabled ? 'checked' : ''} ${e.kind === 'account' ? 'disabled' : ''}></td>
+      <td><span class="tag">${esc(e.label)}</span><br><code>${esc(e.id)}</code></td>
+      <td><span class="badge">${e.kind}</span></td>
+      <td>${e.collections.length ? e.collections.map(c => `<span class="pill">${esc(c)}</span>`).join('') : '<span class="hint">—</span>'}</td>
+      <td>${e.kind === 'discovered'
+        ? `<button type="button" data-track="${esc(e.id)}">Track</button>`
+        : '<span class="hint">tracked</span>'}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="hint">No matching publishers.</td></tr>';
 }
+
+$('sources-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-track]');
+  if (!btn) return;
+  const entry = filterEntries.find(x => x.id === btn.dataset.track);
+  if (!entry || cfg.channels.some(c => c.id === entry.id)) return;
+  cfg.channels.push({ id: entry.id, label: entry.label, tag: '' });
+  entry.kind = 'account';
+  renderChannels();
+  renderFilterList();
+  setStatus(`added ${entry.label} to tracked accounts — press Save`, 'ok');
+});
 
 $('filter-search').addEventListener('input', renderFilterList);
 

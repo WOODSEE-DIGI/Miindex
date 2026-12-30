@@ -13,22 +13,21 @@
 
   <main id="settings-main">
     <section class="card">
-      <h2>Sources to index</h2>
-      <p class="hint">Add YouTube channels or playlists by URL, @handle, UC… ID or PL… ID. Channels are crawled for new uploads; playlists index their videos and auto-discover creator channels below.</p>
-
-      <h3>Full channels</h3>
+      <h2>Tracked accounts</h2>
+      <p class="hint">Accounts whose full output is crawled on every sync (e.g. a YouTube channel or, later, an Instagram profile). Add by URL, @handle or ID.</p>
       <div id="channels-list" class="rows"></div>
       <div class="addrow">
-        <input id="ch-input" type="text" placeholder="Paste channel URL, @handle or UC… ID">
+        <input id="ch-input" type="text" placeholder="Paste account URL, @handle or ID">
         <input id="ch-label" type="text" placeholder="Display label (optional)">
         <button id="ch-resolve" type="button">Resolve</button>
         <button id="ch-add" type="button">Add</button>
       </div>
 
-      <h3>Playlists (curated video sources)</h3>
+      <h3>Collections</h3>
+      <p class="hint">Curated sets of items to index (e.g. a YouTube playlist, Instagram saved collection or local archive folder). Their publishers appear in Indexed publishers below.</p>
       <div id="playlists-list" class="rows"></div>
       <div class="addrow">
-        <input id="pl-input" type="text" placeholder="Paste playlist URL or PL… ID">
+        <input id="pl-input" type="text" placeholder="Paste collection URL or ID">
         <input id="pl-label" type="text" placeholder="Display label (optional)">
         <button id="pl-resolve" type="button">Resolve</button>
         <button id="pl-add" type="button">Add</button>
@@ -36,10 +35,23 @@
     </section>
 
     <section class="card">
-      <h2>Search filter channels (<span id="filter-count">0</span>)</h2>
-      <p class="hint">This is the exact list in the search channel dropdown — toggle any entry to show or hide it there. <span class="badge">channel</span> = full channel source; <span class="badge">creator</span> = discovered from your playlists (filter only).</p>
-      <input id="filter-search" type="search" placeholder="Filter by name…">
-      <div id="sources-list" class="rows scroll-rows"></div>
+      <h2>Indexed publishers (<span id="filter-count">0</span>)</h2>
+      <p class="hint">Exact list shown in the search dropdown. <span class="badge">account</span> = tracked account; <span class="badge">discovered</span> = found via a collection. "Track" promotes a discovered publisher to a tracked account so its full output is crawled.</p>
+      <input id="filter-search" type="search" placeholder="Filter by publisher or collection…">
+      <div class="table wrap">
+        <table class="publishers">
+          <thead>
+            <tr>
+              <th class="col-show">Show</th>
+              <th class="col-name">Publisher</th>
+              <th class="col-type">Type</th>
+              <th class="col-collections">Collections</th>
+              <th class="col-action">Action</th>
+            </tr>
+          </thead>
+          <tbody id="sources-list"></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="card">
@@ -51,15 +63,13 @@
     </section>
 
     <section class="card">
-      <h2>Local archival files</h2>
-      <p class="hint">Files in these folders are transcribed on-device with whisper.cpp and indexed alongside YouTube. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for archival provenance.</p>
+      <h2>Local archive</h2>
+      <p class="hint">Local audio/video files transcribed on-device with whisper.cpp and indexed alongside online sources. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for provenance.</p>
       <label>Folders (one per line)
         <textarea id="lf-dirs" rows="2" placeholder="../Archive Clips"></textarea>
       </label>
-      <label>Whisper model path
-        <input id="lf-model" type="text" placeholder="data/models/ggml-base.en.bin">
-      </label>
       <div class="grid">
+        <label>Whisper model path <input id="lf-model" type="text" placeholder="data/models/ggml-base.en.bin"></label>
         <label>whisper-cli <input id="lf-cli" type="text"></label>
         <label>Language <input id="lf-lang" type="text" placeholder="en or auto"></label>
       </div>
@@ -69,7 +79,7 @@
       <h2>Bridge &amp; tools</h2>
       <div class="grid">
         <label>Port <input id="cfg-port" type="number" min="1" max="65535"></label>
-        <label>Max videos per channel <input id="cfg-max" type="number" min="1"></label>
+        <label>Max items per account <input id="cfg-max" type="number" min="1"></label>
         <label>Cookies from browser <input id="cfg-cookies" type="text" placeholder="chrome, brave, or blank"></label>
         <label>yt-dlp sleep (seconds) <input id="cfg-sleep" type="text" placeholder="1.5 or blank"></label>
         <label>clip_dir <input id="cfg-clipdir" type="text"></label>
