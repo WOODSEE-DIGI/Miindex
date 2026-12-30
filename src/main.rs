@@ -631,15 +631,16 @@ async fn api_put_config(
 }
 
 /// Recognize `https://www.instagram.com/<user>/saved/<year>/<id>/` and return
-/// (collection_id, collection_id, canonical_url). No regex crate needed.
+/// (collection_id, year, canonical_url). No regex crate needed.
 fn regex_free_instagram_collection(input: &str) -> Option<(String, String, String)> {
     let rest = input.trim().trim_start_matches("https://").trim_start_matches("http://");
     let rest = rest.strip_prefix("www.instagram.com/")?;
     let parts: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
     if parts.len() >= 4 && parts[1] == "saved" && parts[2].len() == 4 && parts[2].chars().all(|c| c.is_ascii_digit()) {
         let id = parts[3].to_string();
-        let url = format!("https://www.instagram.com/{}/saved/{}/{}/", parts[0], parts[2], id);
-        Some((id.clone(), id, url))
+        let year = parts[2].to_string();
+        let url = format!("https://www.instagram.com/{}/saved/{}/{}/", parts[0], year, id);
+        Some((id, year, url))
     } else {
         None
     }
@@ -666,8 +667,8 @@ async fn api_resolve(
     if let Some(m) = regex_free_instagram_collection(input) {
         return Ok(Json(serde_json::json!({
             "kind": "collection",
-            "id": m.1,
-            "label": format!("Instagram Saved {}", m.0),
+            "id": m.0,
+            "label": format!("Instagram Saved {}", m.1),
             "url": m.2,
             "platform": "instagram",
         })));

@@ -19,7 +19,7 @@
 
   function sourceFromPath() {
     const p = location.pathname.toLowerCase();
-    const m = p.match(/\/saved\/\d{4}\/(\d+)/);
+    const m = p.match(/\/saved\/(\d{4})\/(\d+)/);
     if (m) {
       const name = collectionName();
       return name ? `Saved / ${name}` : `Saved / ${m[1]}`;
