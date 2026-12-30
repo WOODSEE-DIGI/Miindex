@@ -50,8 +50,12 @@
       <div id="bookmark-tree" class="tree"></div>
       <div class="addrow">
         <button id="index-bookmarks" type="button" class="primary">Index selected folders</button>
+        <button id="import-bookmarks" type="button">Import bookmarks HTML…</button>
+        <button id="clear-imported" type="button">Clear imported</button>
+        <input id="bookmark-file" type="file" accept=".html,.htm,text/html" hidden>
         <span id="bookmark-msg" class="hint"></span>
       </div>
+      <p class="hint">Export bookmarks as HTML from Chrome, Firefox, Safari, Edge or Brave and import the file here to index folders from another browser.</p>
     </section>
 
     <section class="card">
@@ -143,6 +147,7 @@
     </div>
   </main>
 
+  <script src="bookmark_import.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

@@ -67,7 +67,7 @@ async function load() {
     cfg = data.config;
     $('config-path').textContent = `Config file: ${data.config_path}`;
     fillForm();
-    renderBookmarkTree();
+    loadBookmarkTrees();
     renderMcpSnippet(data.config_path, data.binary_path);
     setStatus('connected', 'ok');
     await loadPlatforms();
@@ -340,32 +340,87 @@ $('save').addEventListener('click', async () => {
   }
 });
 
+let importedTree = null;
+let liveTree = [];
+
+function bookmarkRows(nodes, depth, selected) {
+  const rows = [];
+  function walk(node, d) {
+    const title = node.title || (String(node.id) === '1' ? 'Bookmarks bar' : String(node.id) === '2' ? 'Other bookmarks' : 'Root');
+    const isFolder = !node.url;
+    const count = (node.children || []).filter(c => c.url).length;
+    rows.push(`
+      <div class="row tree-row" style="padding-left:${d * 16}px">
+        ${isFolder
+          ? `<label><input type="checkbox" data-folder="${esc(node.id)}" ${selected.has(node.id) ? 'checked' : ''}>
+             <span>${esc(title)}</span></label><span class="hint">${count} bookmark${count === 1 ? '' : 's'}</span>`
+          : `<span class="hint">🔗 ${esc(title)}</span>`}
+      </div>`);
+    (node.children || []).forEach(c => walk(c, d + 1));
+  }
+  (nodes || []).forEach(n => walk(n, depth));
+  return rows;
+}
+
 function renderBookmarkTree() {
   const host = $('bookmark-tree');
-  if (!chrome.bookmarks || !chrome.bookmarks.getTree) {
-    host.innerHTML = '<p class="hint">Bookmark API unavailable in this browser.</p>';
-    return;
+  const selected = new Set(cfg.bookmark_folders || []);
+  const parts = [];
+  if (liveTree.length) parts.push(bookmarkRows(liveTree, 0, selected).join(''));
+  if (importedTree) {
+    parts.push('<div class="row tree-row hint">— Imported HTML —</div>');
+    parts.push(bookmarkRows([importedTree], 0, selected).join(''));
   }
-  chrome.bookmarks.getTree((roots) => {
-    const selected = new Set(cfg.bookmark_folders || []);
-    const rows = [];
-    function walk(node, depth) {
-      const title = node.title || (node.id === '1' ? 'Bookmarks bar' : node.id === '2' ? 'Other bookmarks' : 'Root');
-      const isFolder = !node.url;
-      const count = (node.children || []).filter(c => c.url).length;
-      rows.push(`
-        <div class="row tree-row" style="padding-left:${depth * 16}px">
-          ${isFolder
-            ? `<label><input type="checkbox" data-folder="${esc(node.id)}" ${selected.has(node.id) ? 'checked' : ''}>
-               <span>${esc(title)}</span></label><span class="hint">${count} bookmark${count === 1 ? '' : 's'}</span>`
-            : `<span class="hint">🔗 ${esc(title)}</span>`}
-        </div>`);
-      (node.children || []).forEach(c => walk(c, depth + 1));
+  host.innerHTML = parts.join('') || '<p class="hint">No bookmarks found.</p>';
+}
+
+function loadBookmarkTrees() {
+  chrome.storage.local.get(['miindex_imported_bookmarks'], (r) => {
+    importedTree = r.miindex_imported_bookmarks || null;
+    if (chrome.bookmarks && chrome.bookmarks.getTree) {
+      chrome.bookmarks.getTree((roots) => {
+        liveTree = roots || [];
+        renderBookmarkTree();
+      });
+    } else {
+      liveTree = [];
+      renderBookmarkTree();
     }
-    (roots || []).forEach(r => walk(r, 0));
-    host.innerHTML = rows.join('');
   });
 }
+
+function findImportedNode(node, id) {
+  if (node.id === id) return node;
+  for (const c of node.children || []) {
+    const hit = findImportedNode(c, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+$('import-bookmarks').addEventListener('click', () => $('bookmark-file').click());
+$('bookmark-file').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    const html = await file.text();
+    importedTree = parseBookmarkHtml(html);
+    await new Promise(resolve => chrome.storage.local.set({ miindex_imported_bookmarks: importedTree }, resolve));
+    renderBookmarkTree();
+    $('bookmark-msg').textContent = `Imported ${file.name} — tick folders then index`;
+  } catch (err) {
+    $('bookmark-msg').textContent = '';
+    setStatus(err.message, 'err');
+  }
+  e.target.value = '';
+});
+
+$('clear-imported').addEventListener('click', async () => {
+  importedTree = null;
+  await new Promise(resolve => chrome.storage.local.remove('miindex_imported_bookmarks', resolve));
+  renderBookmarkTree();
+  $('bookmark-msg').textContent = 'Imported bookmarks cleared';
+});
 
 $('index-bookmarks').addEventListener('click', async () => {
   const ids = Array.from(document.querySelectorAll('#bookmark-tree input[data-folder]:checked'))
@@ -376,14 +431,19 @@ $('index-bookmarks').addEventListener('click', async () => {
   }
   try {
     $('save').click();
-    const folders = await Promise.all(ids.map(id =>
-      new Promise((resolve, reject) => chrome.bookmarks.getSubTree(id, r =>
+    const folders = await Promise.all(ids.map(id => {
+      if (id.startsWith('imp-')) {
+        const node = importedTree ? findImportedNode(importedTree, id) : null;
+        return node ? Promise.resolve(node) : Promise.resolve(null);
+      }
+      return new Promise((resolve, reject) => chrome.bookmarks.getSubTree(id, r =>
         chrome.runtime.lastError ? reject(new Error(chrome.runtime.lastError.message)) : resolve(r[0]))
-      )));
+      );
+    }));
     const res = await api('/bookmarks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folders }),
+      body: JSON.stringify({ folders: folders.filter(Boolean) }),
     });
     $('bookmark-msg').textContent = `Indexed ${res.bookmarks} bookmarks ✓`;
     setStatus('bookmarks indexed', 'ok');
