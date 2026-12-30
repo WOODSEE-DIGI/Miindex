@@ -174,7 +174,7 @@ pub struct Config {
 fn default_clip_dir() -> PathBuf {
     dirs::video_dir().unwrap_or_else(|| {
         dirs::home_dir().map(|h| h.join("Movies")).unwrap_or_else(|| PathBuf::from("Movies"))
-    })
+    }).join("Miindex Clips")
 }
 
 fn default_max_per_channel() -> usize {
@@ -297,7 +297,8 @@ mod tests {
     #[test]
     fn default_clip_dir_is_movies() {
         let d = default_clip_dir();
-        assert!(d.ends_with("Movies") || d.to_string_lossy().contains("Movies"), "got {}", d.display());
+        assert!(d.to_string_lossy().contains("Movies"), "got {}", d.display());
+        assert!(d.ends_with("Miindex Clips"), "got {}", d.display());
     }
 
     #[test]

@@ -6,7 +6,7 @@
   ],
   "channels": [],
   "playlists": [],
-  "clip_dir": "~/Movies",
+  "clip_dir": "~/Movies/Miindex Clips",
   "db_path": "data/miindex.sqlite",
   "port": 18765,
   "max_per_channel": 400,
