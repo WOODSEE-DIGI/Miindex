@@ -36,10 +36,11 @@ pub fn build_video(post: &CapturedPost, platform: &str) -> Option<(Video, Vec<Se
     let author = post.author.as_deref().unwrap_or("").trim();
     let caption = post.caption.as_deref().unwrap_or("").trim();
     let alt = post.image_alt.as_deref().unwrap_or("").trim();
-    let title = if !author.is_empty() {
-        format!("{} — {}", author, caption.chars().take(100).collect::<String>())
-    } else if !caption.is_empty() {
-        caption.chars().take(120).collect()
+    let readable = if !caption.is_empty() { caption.to_string() } else { alt.to_string() };
+    let title = if !author.is_empty() && !readable.is_empty() {
+        format!("{} — {}", author, readable.chars().take(100).collect::<String>())
+    } else if !readable.is_empty() {
+        readable.chars().take(120).collect()
     } else {
         id.clone()
     };

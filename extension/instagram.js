@@ -82,7 +82,7 @@
     const profileLinks = card.querySelectorAll('a[href^="/"]');
     for (const a of profileLinks) {
       const path = a.getAttribute('href') || '';
-      const name = clean(a.textContent || a.getAttribute('aria-label'));
+      const name = clean(a.textContent || a.getAttribute('aria-label') || path.replace(/^\/|\/$/g, ''));
       if (/^\/[A-Za-z0-9._]+\/?$/.test(path) && name && name.length < 60 && !path.includes('/p/')) {
         author = name;
         break;
