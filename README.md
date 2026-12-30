@@ -59,6 +59,21 @@ The installer downloads the right prebuilt binary and extension into `~/.local/s
 
 Set `MIINDEX_REPO=your-org/Miindex` to install from a fork. To build from source instead, see below.
 
+### One-prompt setup with your own AI agent
+
+Copy and paste this into OpenCode (or Claude Code / another coding agent) to have it install and wire up Miindex for you:
+
+```text
+Install Miindex from https://github.com/WOODSEE-DIGI/Miindex for this machine.
+Run the prebuilt-release installer (install.sh on macOS/Linux, install.ps1 on Windows),
+check that yt-dlp and ffmpeg are available, start the local bridge
+`miindex --config <config path> serve`, and tell me the exact folder to load as an
+unpacked Manifest V3 extension in Chrome/Edge/Brave. Also add the local Miindex MCP
+server (`miindex --config <config path> mcp`) to this agent's MCP config so you can
+help me add accounts, collections and run syncs later. Do not store credentials in
+the config; use browser cookies only if I ask. Verify `/health` responds on 127.0.0.1.
+```
+
 ### Let an AI agent set it up (MCP)
 
 Miindex ships a local [MCP](https://modelcontextprotocol.io) server over stdio. Add this to your agent's MCP config (Claude Desktop, OpenCode, etc.), then ask it to "add my YouTube playlist to Miindex" or "sync and search for X":
