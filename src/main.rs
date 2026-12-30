@@ -468,6 +468,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/platforms", get(api_platforms))
         .route("/bookmarks", post(api_bookmarks))
         .route("/capture", post(api_capture))
+        .route("/dead", get(api_dead_list).post(api_dead_mark).delete(api_dead_restore))
         .layer(cors)
         .with_state(state);
 
@@ -891,6 +892,35 @@ async fn api_capture(
         }
     }
     Ok(Json(serde_json::json!({"ok": true, "added": added, "seen": body.posts.len()})))
+}
+
+#[derive(Deserialize)]
+struct DeadBody {
+    video_id: String,
+}
+
+async fn api_dead_list(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    let conn = db::open(&state.db_path).map_err(internal)?;
+    let items = db::list_dead(&conn).map_err(internal)?;
+    Ok(Json(serde_json::to_value(items).unwrap_or_default()))
+}
+
+async fn api_dead_mark(
+    State(state): State<AppState>,
+    Json(body): Json<DeadBody>,
+) -> ApiResult<serde_json::Value> {
+    let conn = db::open(&state.db_path).map_err(internal)?;
+    db::mark_dead(&conn, &body.video_id).map_err(internal)?;
+    Ok(Json(serde_json::json!({"ok": true})))
+}
+
+async fn api_dead_restore(
+    State(state): State<AppState>,
+    Json(body): Json<DeadBody>,
+) -> ApiResult<serde_json::Value> {
+    let conn = db::open(&state.db_path).map_err(internal)?;
+    db::unmark_dead(&conn, &body.video_id).map_err(internal)?;
+    Ok(Json(serde_json::json!({"ok": true})))
 }
 
 #[cfg(test)]

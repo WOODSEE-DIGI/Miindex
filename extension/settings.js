@@ -72,6 +72,7 @@ async function load() {
     setStatus('connected', 'ok');
     await loadPlatforms();
     await loadSources();
+    await loadDead();
     await loadSyncStatus();
   } catch (e) {
     setStatus('bridge offline', 'err');
@@ -147,6 +148,33 @@ $('copy-whisper-prompt').addEventListener('click', async () => {
     await navigator.clipboard.writeText($('whisper-prompt').textContent);
     $('whisper-msg').textContent = 'Copied ✓';
   } catch (_) { $('whisper-msg').textContent = 'Select and copy the prompt above'; }
+});
+
+async function loadDead() {
+  try {
+    const items = await api('/dead');
+    $('dead-count').textContent = String(items.length);
+    $('dead-list').innerHTML = items.map(([id, title, url]) => `
+      <div class="row">
+        <span class="tag">${esc(title)}</span>
+        <a href="${esc(url)}" target="_blank" rel="noopener" class="hint">${esc(url)}</a>
+        <button type="button" data-restore="${esc(id)}">Restore</button>
+      </div>`).join('') || '<div class="hint">No hidden dead links.</div>';
+  } catch (_) {}
+}
+
+$('dead-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-restore]');
+  if (!btn) return;
+  try {
+    await api('/dead', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ video_id: btn.dataset.restore }),
+    });
+    loadDead();
+    setStatus('link restored', 'ok');
+  } catch (err) { setStatus(err.message, 'err'); }
 });
 
 let filterEntries = [];

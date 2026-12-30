@@ -85,18 +85,23 @@ function highlight(snippet, query) {
 }
 
 function hitMarkup(h, i, query) {
-  const isLocal = String(h.url || '').startsWith('file://');
+  const url = String(h.url || '');
+  const isLocal = url.startsWith('file://');
+  const isLink = url.startsWith('https://www.instagram.com/') || (h.channel_label || '').startsWith('Bookmarks');
+  const isVideo = !isLocal && !isLink;
   return `
     <div class="hit" data-i="${i}">
       <div class="line">
-        ${isLocal
-          ? `<span class="ts" title="Local archival file">${fmtTime(h.start_sec)}</span>`
+        ${isLocal || isLink
+          ? `<span class="ts" title="${isLocal ? 'Local archival file' : 'Saved link'}">${isLink ? '🔗' : fmtTime(h.start_sec)}</span>`
           : `<button class="ts" data-act="open" data-i="${i}" title="Watch at ${fmtTime(h.start_sec)}">${fmtTime(h.start_sec)}</button>`}
         <span class="snippet">${highlight(h.snippet, query)}</span>
       </div>
       <div class="actions">
-        ${isLocal ? '' : `<button class="act" data-act="open" data-i="${i}">Watch at ${fmtTime(h.start_sec)}</button>`}
-        <button class="act grab" data-act="grab" data-i="${i}">Grab ±4s clip + transcript</button>
+        ${!isLocal ? `<button class="act" data-act="open" data-i="${i}">${isLink ? 'Open link ↗' : 'Watch at ' + fmtTime(h.start_sec)}</button>` : ''}
+        ${!isLocal && !isLink ? `<button class="act grab" data-act="grab" data-i="${i}">Grab ±4s clip + transcript</button>` : ''}
+        ${isLink ? `<button class="act" data-act="copy" data-i="${i}">Copy URL</button>` : ''}
+        ${isLink ? `<button class="act dead" data-act="dead" data-i="${i}" title="Hide this dead link from future searches">Mark dead</button>` : ''}
       </div>
     </div>`;
 }
@@ -188,9 +193,30 @@ function bindEvents() {
     const end = Math.min(hit.duration || hit.end_sec + 4, hit.end_sec + 4);
 
     if (btn.dataset.act === 'open') {
-      const url = `${hit.url}&t=${Math.floor(hit.start_sec)}s`;
+      const isLink = String(hit.url || '').startsWith('https://www.instagram.com/') || (hit.channel_label || '').startsWith('Bookmarks');
+      const url = isLink ? hit.url : `${hit.url}&t=${Math.floor(hit.start_sec)}s`;
       if (chrome.tabs) await chrome.tabs.create({ url });
       else window.open(url, '_blank');
+      return;
+    }
+    if (btn.dataset.act === 'copy') {
+      try {
+        await navigator.clipboard.writeText(hit.url);
+        btn.textContent = 'Copied ✓';
+        setTimeout(() => { btn.textContent = 'Copy URL'; }, 1500);
+      } catch (_) { alert(hit.url); }
+      return;
+    }
+    if (btn.dataset.act === 'dead') {
+      try {
+        await api('/dead', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ video_id: hit.video_id }),
+        });
+        btn.textContent = 'Hidden ✓';
+        setTimeout(() => runSearch(), 400);
+      } catch (e) { setStatus(e.message, 'err'); }
       return;
     }
     if (btn.dataset.act === 'grab') {

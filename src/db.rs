@@ -60,7 +60,8 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
             duration INTEGER NOT NULL DEFAULT 0,
             url TEXT NOT NULL,
             transcript_source TEXT,
-            synced_at TEXT NOT NULL
+            synced_at TEXT NOT NULL,
+            dead INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE TABLE IF NOT EXISTS segments (
@@ -130,6 +131,11 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
             video_id TEXT NOT NULL,
             collection TEXT NOT NULL,
             PRIMARY KEY (video_id, collection)
+        );
+
+        CREATE TABLE IF NOT EXISTS dead_videos (
+            video_id TEXT PRIMARY KEY,
+            marked_at TEXT NOT NULL
         );
 
         CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id, start_sec);
@@ -206,6 +212,29 @@ pub fn add_video_collection(conn: &Connection, video_id: &str, collection: &str)
         params![video_id, collection],
     )?;
     Ok(())
+}
+
+pub fn mark_dead(conn: &Connection, video_id: &str) -> Result<()> {
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT OR REPLACE INTO dead_videos (video_id, marked_at) VALUES (?1, ?2)",
+        params![video_id, now],
+    )?;
+    Ok(())
+}
+
+pub fn unmark_dead(conn: &Connection, video_id: &str) -> Result<()> {
+    conn.execute("DELETE FROM dead_videos WHERE video_id = ?1", params![video_id])?;
+    Ok(())
+}
+
+pub fn list_dead(conn: &Connection) -> Result<Vec<(String, String, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT v.video_id, v.title, v.url FROM dead_videos d
+         JOIN videos v ON v.video_id = d.video_id ORDER BY d.marked_at DESC",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().context("reading dead videos")
 }
 
 pub fn channel_source_memberships(conn: &Connection, channel_id: &str) -> Result<Vec<String>> {
@@ -362,7 +391,7 @@ pub struct SearchFilter {
 /// Search transcript segments (and titles/descriptions when no phrase match is found).
 /// Exact quoted phrases are honoured; plain words are ANDed with prefix matching.
 pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>> {
-    let limit = filter.limit.clamp(1, 200);
+    let limit = filter.limit.clamp(1, 1000);
     let q = filter.query.trim();
     let mut sql = String::from(
         "SELECT s.video_id, v.channel_label, v.title, v.upload_date, v.duration,
@@ -370,7 +399,8 @@ pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>
          FROM segments_fts
          JOIN segments s ON s.id = segments_fts.rowid
          JOIN videos v ON v.video_id = s.video_id
-         WHERE segments_fts MATCH ?1",
+         WHERE segments_fts MATCH ?1
+         AND NOT EXISTS (SELECT 1 FROM dead_videos d WHERE d.video_id = s.video_id)",
     );
     let mut args: Vec<String> = Vec::new();
 
