@@ -127,6 +127,13 @@ $('copy-mcp').addEventListener('click', async () => {
   } catch (_) { $('mcp-msg').textContent = 'Select and copy the JSON above'; }
 });
 
+$('copy-whisper-prompt').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('whisper-prompt').textContent);
+    $('whisper-msg').textContent = 'Copied ✓';
+  } catch (_) { $('whisper-msg').textContent = 'Select and copy the prompt above'; }
+});
+
 let filterEntries = [];
 
 async function loadSources() {

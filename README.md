@@ -80,7 +80,7 @@ The Settings page shows the exact snippet with your installed path and a copy bu
 - **Rust** (`cargo`, `rustc`) — to build
 - **`yt-dlp`** — for discovery, subtitles and clip download (`brew install yt-dlp`)
 - **`ffmpeg`** — for H.264/AAC normalisation (`brew install ffmpeg`)
-- **Optional for archival local files:** `whisper-cli` (`brew install whisper.cpp`) + a ggml model (e.g. `data/models/ggml-base.en.bin` from Hugging Face `ggerganov/whisper.cpp`)
+- **Optional — only for local audio/video files:** `whisper-cli` (whisper.cpp) + a GGML model. YouTube accounts and collections use caption tracks and do **not** need Whisper. Settings → Local archive has a copyable prompt you can paste into your AI assistant to research and install the current best Whisper setup for your system.
 
 ## Build
 
