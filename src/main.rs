@@ -1,3 +1,4 @@
+mod bookmark_crawl;
 mod bookmarks;
 mod capture;
 mod config;
@@ -45,6 +46,15 @@ enum Command {
         /// Re-transcribe files already in the index.
         #[arg(long)]
         full: bool,
+    },
+    /// Fetch page text for indexed bookmarks so their contents are searchable.
+    CrawlBookmarks {
+        /// Re-fetch bookmarks already crawled.
+        #[arg(long)]
+        full: bool,
+        /// Limit number of bookmarks to fetch in this run.
+        #[arg(long)]
+        limit: Option<usize>,
     },
     /// Search transcripts, titles, descriptions and tags.
     Search {
@@ -150,6 +160,10 @@ async fn main() -> Result<()> {
             }
         }
         Command::SyncLocal { full } => sync_local(&cfg, full)?,
+        Command::CrawlBookmarks { full, limit } => {
+            let res = bookmark_crawl::crawl_bookmarks(&cfg.db_path, full, limit).await?;
+            println!("{}", serde_json::to_string_pretty(&res)?);
+        }
         Command::Search {
             query,
             channel,
@@ -474,6 +488,8 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/sources", get(api_list_sources).patch(api_set_source))
         .route("/platforms", get(api_platforms))
         .route("/bookmarks", post(api_bookmarks))
+        .route("/bookmarks/crawl", post(api_bookmarks_crawl))
+        .route("/bookmarks/crawl/status", get(api_bookmarks_crawl_status))
         .route("/capture", post(api_capture))
         .route("/capture/ping", post(api_capture_ping))
         .route("/capture/thumbs", post(api_capture_thumbs))
@@ -986,6 +1002,60 @@ async fn api_capture_diag() -> Json<serde_json::Value> {
     let ping = LAST_PING.lock().ok().and_then(|g| g.clone());
     Json(serde_json::json!({
         "last_ping": ping.map(|(t, u)| serde_json::json!({"at": t, "url": u})),
+    }))
+}
+
+#[derive(Deserialize)]
+struct CrawlBookmarksBody {
+    #[serde(default)]
+    full: bool,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+async fn api_bookmarks_crawl(
+    State(state): State<AppState>,
+    Json(body): Json<CrawlBookmarksBody>,
+) -> ApiResult<serde_json::Value> {
+    {
+        let mut status = state.sync.lock().await;
+        if status.running {
+            return Err((axum::http::StatusCode::CONFLICT,
+                Json(ApiError { error: "sync already running".into() })));
+        }
+        *status = SyncStatus {
+            running: true,
+            started_at: Some(chrono::Utc::now().to_rfc3339()),
+            finished_at: None,
+            last_result: None,
+            last_error: None,
+        };
+    }
+    let db_path = state.db_path.clone();
+    let sync_state = state.sync.clone();
+    tokio::spawn(async move {
+        let res = bookmark_crawl::crawl_bookmarks(&db_path, body.full, body.limit).await;
+        let mut status = sync_state.lock().await;
+        status.running = false;
+        status.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        match res {
+            Ok(v) => status.last_result = Some(format!("bookmarks: {} ok, {} failed", v["ok"], v["failed"])),
+            Err(e) => status.last_error = Some(format!("{:#}", e)),
+        }
+    });
+    Ok(Json(serde_json::json!({"started": true})))
+}
+
+async fn api_bookmarks_crawl_status(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let conn = db::open(&state.db_path).ok();
+    let stats = conn.as_ref().and_then(|c| db::bookmark_crawl_stats(c).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    let s = state.sync.lock().await;
+    Json(serde_json::json!({
+        "running": s.running,
+        "last_result": s.last_result,
+        "last_error": s.last_error,
+        "stats": stats,
     }))
 }
 

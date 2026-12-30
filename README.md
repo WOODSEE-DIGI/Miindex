@@ -239,6 +239,8 @@ The extension talks only to `http://127.0.0.1:18765`. The bridge has an explicit
 
 The extension requests the `bookmarks` permission so you can pick **specific** bookmark folders in Settings. Selected folders are sent to the local bridge and their titles + URLs are indexed into the same FTS5 database, showing up in search under `Bookmarks bar / <Folder>` etc. Only ticked folders are indexed, and re-running "Index selected folders" replaces the previous bookmark set. No bookmarks leave your machine.
 
+**Fetch page text:** by default only bookmark titles and URLs are searchable. Click **Fetch page text** in Settings (or run `miindex --config config.json crawl-bookmarks`) to bulk-download the bookmarked pages and index their visible body text too, so you can search article contents. It is resumable (skips already-fetched bookmarks), uses 6 parallel requests with a 12s timeout and 5 MB cap, and records failures (`http_403`, `timeout`, etc.) without deleting the bookmark. `--full` refreshes all; `--limit N` caps a run. Dead or blocked pages remain searchable by their title and URL.
+
 ## Instagram (passive capture)
 
 Enable **Instagram passive capture** in Settings → Connected platforms (stored in extension `chrome.storage.local`). A content script on `instagram.com` observes posts rendered in your feed, Saved and Liked pages as you scroll — **no clicking, no GraphQL calls, no credential extraction**. Captured captions, authors, shortcodes and timestamps are deduplicated and sent to the local `/capture` endpoint, appearing in search under `Instagram / Feed`, `Instagram / Saved`, `Instagram / Liked`, etc.

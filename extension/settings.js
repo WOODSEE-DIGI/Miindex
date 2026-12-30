@@ -74,6 +74,7 @@ async function load() {
     await loadSources();
     await loadDead();
     await loadCaptureDiag();
+    await loadCrawlStatus();
     await loadSyncStatus();
   } catch (e) {
     setStatus('bridge offline', 'err');
@@ -474,6 +475,26 @@ $('clear-imported').addEventListener('click', async () => {
   renderBookmarkTree();
   $('bookmark-msg').textContent = 'Imported bookmarks cleared';
 });
+
+$('crawl-bookmarks').addEventListener('click', async () => {
+  try {
+    await api('/bookmarks/crawl', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+    $('crawl-status').textContent = 'Fetching page text…';
+    setStatus('bookmark page crawl started', 'ok');
+    loadCrawlStatus();
+  } catch (e) { setStatus(e.message, 'err'); }
+});
+
+async function loadCrawlStatus() {
+  try {
+    const d = await api('/bookmarks/crawl/status');
+    const stats = Object.entries(d.stats || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
+    $('crawl-status').textContent = d.running
+      ? 'Fetching page text…'
+      : (d.last_result || '') + (stats ? ` (${stats})` : '');
+  } catch (_) {}
+}
+setInterval(() => { if (cfg) loadCrawlStatus(); }, 6000);
 
 $('index-bookmarks').addEventListener('click', async () => {
   const ids = Array.from(document.querySelectorAll('#bookmark-tree input[data-folder]:checked'))

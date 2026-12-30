@@ -145,6 +145,12 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
             url TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS bookmark_crawl_state (
+            video_id TEXT PRIMARY KEY,
+            status TEXT NOT NULL,
+            fetched_at TEXT NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id, start_sec);
         CREATE INDEX IF NOT EXISTS idx_videos_channel ON videos(channel_id, upload_date);
         ",
@@ -219,6 +225,45 @@ pub fn add_video_collection(conn: &Connection, video_id: &str, collection: &str)
         params![video_id, collection],
     )?;
     Ok(())
+}
+
+/// Replace a bookmark's searchable segment with fetched page text and record crawl status.
+pub fn set_bookmark_content(conn: &mut Connection, video_id: &str, text: &str, status: &str) -> Result<()> {
+    let tx = conn.transaction()?;
+    let now = Utc::now().to_rfc3339();
+    tx.execute(
+        "INSERT OR REPLACE INTO bookmark_crawl_state (video_id, status, fetched_at) VALUES (?1, ?2, ?3)",
+        params![video_id, status, now],
+    )?;
+    if !text.is_empty() {
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM segments WHERE video_id = ?1)",
+            params![video_id], |r| r.get(0),
+        )?;
+        if exists {
+            tx.execute("UPDATE segments SET text = ?2 WHERE video_id = ?1", params![video_id, text])?;
+        } else {
+            tx.execute(
+                "INSERT INTO segments (video_id, start_sec, end_sec, text) VALUES (?1, 0.0, 1.0, ?2)",
+                params![video_id, text],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn bookmark_crawl_stats(conn: &Connection) -> Result<serde_json::Value> {
+    let mut stmt = conn.prepare(
+        "SELECT status, COUNT(*) FROM bookmark_crawl_state GROUP BY status",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+    let mut map = serde_json::Map::new();
+    for r in rows {
+        let (k, v) = r?;
+        map.insert(k, serde_json::json!(v));
+    }
+    Ok(serde_json::Value::Object(map))
 }
 
 pub fn set_thumb_url(conn: &Connection, video_id: &str, url: &str) -> Result<()> {
