@@ -14,9 +14,10 @@
   <main id="settings-main">
     <section class="card">
       <h2>Sources</h2>
-      <p class="hint">Add YouTube channels or playlists by URL, @handle, UC… ID or PL… ID. Playlist creators are auto-discovered as filterable sources; only videos in your playlists are indexed for them.</p>
+      <p class="hint">Add YouTube channels or playlists by URL, @handle, UC… ID or PL… ID.</p>
+      <p class="callout"><strong>How the search filter works:</strong> The channel dropdown in search shows <em>Full-channel sources</em> plus <em>Playlist creator filters</em> (all enabled discovered creators). Full-channel sources are also crawled for new uploads; playlist creators are filter-only — only videos in your curated playlists are indexed for them.</p>
 
-      <h3>Channels</h3>
+      <h3>Full-channel sources</h3>
       <div id="channels-list" class="rows"></div>
       <div class="addrow">
         <input id="ch-input" type="text" placeholder="Paste channel URL, @handle or UC… ID">
@@ -25,7 +26,7 @@
         <button id="ch-add" type="button">Add</button>
       </div>
 
-      <h3>Playlists</h3>
+      <h3>Playlists (curated video sources)</h3>
       <div id="playlists-list" class="rows"></div>
       <div class="addrow">
         <input id="pl-input" type="text" placeholder="Paste playlist URL or PL… ID">
@@ -42,8 +43,8 @@
         <span id="sync-status" class="hint"></span>
       </div>
       <details id="sources-details">
-        <summary>Discovered creator channels (<span id="sources-count">0</span>)</summary>
-        <p class="hint">Toggle to show or hide a creator in the extension's channel filter. Videos already indexed remain searchable.</p>
+        <summary>Playlist creator filters (<span id="sources-count">0</span>)</summary>
+        <p class="hint">Creators discovered from your playlists, shown in the extension's channel dropdown. Toggle to include or hide a creator in that filter; videos already indexed remain searchable under All channels. These are filter-only — their full upload history is not crawled.</p>
         <div id="sources-list" class="rows"></div>
       </details>
     </section>
