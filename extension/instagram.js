@@ -99,8 +99,10 @@
     }
     if (caption.length > 2000) caption = caption.slice(0, 2000);
 
-    const img = card.querySelector('img[alt]');
+    const img = card.querySelector('img[alt], img[src]');
     const imageAlt = img ? clean(img.getAttribute('alt')) : '';
+    const rawSrc = img ? img.getAttribute('src') : '';
+    const imageUrl = rawSrc && rawSrc.startsWith('https://') && rawSrc.length < 2000 ? rawSrc : null;
     const timeEl = card.querySelector('time[datetime]');
     const ts = timeEl ? Date.parse(timeEl.getAttribute('datetime')) : NaN;
 
@@ -112,6 +114,7 @@
       source: sourceFromPath(),
       timestamp: Number.isFinite(ts) ? Math.floor(ts / 1000) : null,
       image_alt: imageAlt || null,
+      image_url: imageUrl,
     };
   }
 

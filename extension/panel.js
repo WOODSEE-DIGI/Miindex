@@ -134,7 +134,7 @@ function renderHits(hits) {
     const showPreviews = !previewsEl || previewsEl.checked;
     resultsEl.className = 'grouped' + (densityEl && densityEl.value === 'compact' ? ' compact' : '') + (showPreviews ? ' with-previews' : '');
     resultsEl.innerHTML = [...groups.values()].map((g, gi) => {
-      const thumb = showPreviews ? thumbFor(g.meta.video_id) : '';
+      const thumb = showPreviews ? (g.meta.thumb_url || thumbFor(g.meta.video_id)) : '';
       return `
       <details class="group" ${gi < 8 ? 'open' : ''}>
         <summary>

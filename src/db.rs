@@ -37,6 +37,8 @@ pub struct SearchHit {
     pub snippet: String,
     pub url: String,
     pub score: f64,
+    #[serde(default)]
+    pub thumb_url: Option<String>,
 }
 
 pub fn open(path: &std::path::Path) -> Result<Connection> {
@@ -138,6 +140,11 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
             marked_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS thumb_urls (
+            video_id TEXT PRIMARY KEY,
+            url TEXT NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id, start_sec);
         CREATE INDEX IF NOT EXISTS idx_videos_channel ON videos(channel_id, upload_date);
         ",
@@ -210,6 +217,15 @@ pub fn add_video_collection(conn: &Connection, video_id: &str, collection: &str)
     conn.execute(
         "INSERT OR IGNORE INTO video_collections (video_id, collection) VALUES (?1, ?2)",
         params![video_id, collection],
+    )?;
+    Ok(())
+}
+
+pub fn set_thumb_url(conn: &Connection, video_id: &str, url: &str) -> Result<()> {
+    if url.is_empty() { return Ok(()); }
+    conn.execute(
+        "INSERT OR REPLACE INTO thumb_urls (video_id, url) VALUES (?1, ?2)",
+        params![video_id, url],
     )?;
     Ok(())
 }
@@ -395,10 +411,11 @@ pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>
     let q = filter.query.trim();
     let mut sql = String::from(
         "SELECT s.video_id, v.channel_label, v.title, v.upload_date, v.duration,
-                s.start_sec, s.end_sec, s.text, v.url, bm25(segments_fts) AS rank
+                s.start_sec, s.end_sec, s.text, v.url, bm25(segments_fts) AS rank, t.url
          FROM segments_fts
          JOIN segments s ON s.id = segments_fts.rowid
          JOIN videos v ON v.video_id = s.video_id
+         LEFT JOIN thumb_urls t ON t.video_id = s.video_id
          WHERE segments_fts MATCH ?1
          AND NOT EXISTS (SELECT 1 FROM dead_videos d WHERE d.video_id = s.video_id)",
     );
@@ -447,6 +464,7 @@ pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>
                 snippet: r.get(7)?,
                 url: r.get(8)?,
                 score: r.get(9)?,
+                thumb_url: r.get(10).ok(),
             })
         },
     )?;

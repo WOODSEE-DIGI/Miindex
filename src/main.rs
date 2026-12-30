@@ -895,6 +895,11 @@ async fn api_capture(
         if let Some((video, segments)) = capture::build_video(post, platform) {
             if !db::has_video(&conn, &video.video_id).map_err(internal)? {
                 db::upsert_video(&mut conn, &video, &segments).map_err(internal)?;
+                if let Some(thumb) = post.image_url.as_deref()
+                    .filter(|u| u.starts_with("https://") && u.len() < 2000)
+                {
+                    db::set_thumb_url(&conn, &video.video_id, thumb).map_err(internal)?;
+                }
                 added += 1;
             }
         }

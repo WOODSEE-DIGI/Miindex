@@ -23,6 +23,8 @@ pub struct CapturedPost {
     pub timestamp: Option<i64>,
     #[serde(default)]
     pub image_alt: Option<String>,
+    #[serde(default)]
+    pub image_url: Option<String>,
 }
 
 pub fn build_video(post: &CapturedPost, platform: &str) -> Option<(Video, Vec<Segment>)> {
@@ -84,6 +86,7 @@ mod tests {
             source: Some("Saved".into()),
             timestamp: Some(1700000000),
             image_alt: None,
+            image_url: None,
         };
         let (video, segs) = build_video(&post, "Instagram").unwrap();
         assert_eq!(video.channel_label, "Instagram / Saved");
@@ -97,7 +100,7 @@ mod tests {
     fn rejects_post_without_url() {
         let post = CapturedPost {
             id: "x".into(), author: None, caption: None, url: None,
-            source: None, timestamp: None, image_alt: None,
+            source: None, timestamp: None, image_alt: None, image_url: None,
         };
         assert!(build_video(&post, "Instagram").is_none());
     }
