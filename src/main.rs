@@ -485,6 +485,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/config", get(api_get_config).put(api_put_config))
         .route("/resolve", get(api_resolve))
         .route("/sync", post(api_trigger_sync))
+        .route("/sync/local", post(api_trigger_sync_local))
         .route("/sync/status", get(api_sync_status))
         .route("/sources", get(api_list_sources).patch(api_set_source))
         .route("/platforms", get(api_platforms))
@@ -836,6 +837,43 @@ async fn api_trigger_sync(State(state): State<AppState>) -> ApiResult<serde_json
         status.finished_at = Some(chrono::Utc::now().to_rfc3339());
         match result {
             Ok(Ok(summary)) => status.last_result = Some(summary),
+            Ok(Err(e)) => status.last_error = Some(format!("{:#}", e)),
+            Err(e) => status.last_error = Some(format!("{:#}", e)),
+        }
+    });
+    Ok(Json(serde_json::json!({"started": true})))
+}
+
+async fn api_trigger_sync_local(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    {
+        let mut status = state.sync.lock().await;
+        if status.running {
+            return Ok(Json(serde_json::json!({"started": false, "reason": "already running"})));
+        }
+        *status = SyncStatus {
+            running: true,
+            started_at: Some(chrono::Utc::now().to_rfc3339()),
+            finished_at: None,
+            last_result: None,
+            last_error: None,
+        };
+    }
+    let bg = state.clone();
+    tokio::spawn(async move {
+        let cfg = bg.cfg.read().map(|c| c.clone()).unwrap_or_else(|_| return config::Config {
+            platforms: vec![], channels: vec![], playlists: vec![],
+            clip_dir: PathBuf::new(), db_path: PathBuf::new(), port: 18765,
+            max_per_channel: 0, cookies_from_browser: None, ytdlp_sleep: None,
+            local_files: config::LocalFilesConfig::default(), bookmark_folders: vec![],
+            ytdlp: "yt-dlp".into(), ffmpeg: "ffmpeg".into(),
+        });
+        let result = tokio::task::spawn_blocking(move || sync_local(&cfg, false))
+            .await;
+        let mut status = bg.sync.lock().await;
+        status.running = false;
+        status.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        match result {
+            Ok(Ok(())) => status.last_result = Some("local archive transcribed".into()),
             Ok(Err(e)) => status.last_error = Some(format!("{:#}", e)),
             Err(e) => status.last_error = Some(format!("{:#}", e)),
         }

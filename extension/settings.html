@@ -20,6 +20,15 @@
     </section>
 
     <section class="card">
+      <h2>Full sync</h2>
+      <p class="hint">Checks all tracked accounts for new uploads, indexes videos in every YouTube collection, registers creator channels from those playlists, and transcribes local archive folders. Instagram and bookmarks are updated separately (by scrolling / ticking folders).</p>
+      <div class="addrow">
+        <button id="run-sync" type="button" class="primary">Run full sync</button>
+        <span id="sync-status" class="hint"></span>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Tracked accounts</h2>
       <p class="hint">Accounts whose full output is crawled on every sync (e.g. a YouTube channel or, later, an Instagram profile). Add by URL, @handle or ID.</p>
       <div id="channels-list" class="rows"></div>
@@ -84,20 +93,16 @@
     </section>
 
     <section class="card">
-      <h2>Sync</h2>
-      <div class="addrow">
-        <button id="run-sync" type="button" class="primary">Run sync now</button>
-        <span id="sync-status" class="hint"></span>
-      </div>
-    </section>
-
-    <section class="card">
       <h2>Local archive</h2>
-      <p class="hint">Local audio/video files transcribed on-device with whisper.cpp and indexed alongside online sources. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for provenance.</p>
-      <p class="hint">A valid Whisper model file is required; an invalid model path will skip local transcription during sync.</p>
+      <p class="hint">Audio/video files in the folders below are transcribed on-device with whisper.cpp and indexed into search. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for provenance. This does not scan your whole disk or Spotlight metadata — only the folders you list.</p>
+      <p class="hint">A valid Whisper model file is required; an invalid model path will skip local transcription.</p>
       <label>Folders (one per line)
         <textarea id="lf-dirs" rows="2" placeholder="../Archive Clips"></textarea>
       </label>
+      <div class="addrow">
+        <button id="sync-local" type="button">Transcribe local files</button>
+        <span id="local-sync-msg" class="hint">Only new files are transcribed; already indexed files are skipped unless re-run from CLI with --full.</span>
+      </div>
       <div class="grid">
         <label>Whisper model path <input id="lf-model" type="text" placeholder="data/models/ggml-base.en.bin"></label>
         <label>whisper-cli <input id="lf-cli" type="text"></label>

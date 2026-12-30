@@ -346,6 +346,15 @@ $('sources-list').addEventListener('change', async (e) => {
   } catch (err) { setStatus(err.message, 'err'); }
 });
 
+$('sync-local').addEventListener('click', async () => {
+  try {
+    $('save').click();
+    await api('/sync/local', { method: 'POST' });
+    $('local-sync-msg').textContent = 'Transcribing local files…';
+    setStatus('local transcription started', 'ok');
+  } catch (e) { setStatus(e.message, 'err'); }
+});
+
 $('run-sync').addEventListener('click', async () => {
   try {
     $('save').click();
