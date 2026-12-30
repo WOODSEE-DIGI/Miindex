@@ -15,25 +15,26 @@ YouTube search is channel-agnostic, title-optimised, and cannot find a phrase sp
 ```
 Miindex/
 ├── Cargo.toml
-├── config.example.json      # template to copy to config.json
-├── config.json              # your channel allowlist, clip_dir, db_path, port (gitignored)
+├── config.example.json      # blank starter template
 ├── LICENSE.md               # PolyForm Noncommercial 1.0.0
+├── install.sh / install.ps1 # prebuilt-release installers
 ├── src/
 │   ├── main.rs              # CLI + localhost HTTP bridge (127.0.0.1:18765)
-│   ├── config.rs
+│   ├── config.rs            # config schema + path resolution
 │   ├── db.rs                # SQLite schema, FTS5 search, stats
 │   ├── youtube.rs           # yt-dlp discovery, VTT reconstruction, clip export
-│   └── local_files.rs       # on-device whisper.cpp transcription + local clip export
+│   ├── local_files.rs       # on-device whisper.cpp transcription + local clip export
+│   └── mcp.rs               # local MCP stdio server for your AI agent
 ├── extension/
 │   ├── manifest.json        # Manifest V3 (Chrome / Edge / Brave; Safari with tweak)
 │   ├── sidepanel.html       # side panel UI (grouped results + view controls)
 │   ├── results.html         # full-window results view for large result sets
-│   ├── settings.html        # settings UI (sources, sync, local archive, bridge)
+│   ├── settings.html        # settings UI (platforms, sources, sync, MCP)
 │   ├── popup.html           # compact popup launcher
 │   ├── panel.js / settings.js / panel.css
 │   └── background.js
-├── data/miindex.sqlite    # local index (created on first sync)
-└── target/release/miindex # built binary
+├── data/miindex.sqlite       # local index (created on first sync, gitignored)
+└── target/release/miindex    # built binary (gitignored)
 ```
 
 ## Quick install (prebuilt release)

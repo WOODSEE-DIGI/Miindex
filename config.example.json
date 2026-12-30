@@ -1,25 +1,19 @@
 {
-  "channels": [
-    { "id": "UCVgO39Bk5sMo66-6o6Spn6Q", "label": "ABC News Australia", "tag": "abc" },
-    { "id": "UCLxnSYCXG6DRD77NnYH3sAw", "label": "CHOICE Australia", "tag": "choice" }
+  "platforms": [
+    { "id": "youtube", "label": "YouTube", "enabled": true, "auth": "cookies_from_browser" },
+    { "id": "local_archive", "label": "Local archive", "enabled": true, "auth": "local_files" },
+    { "id": "instagram", "label": "Instagram", "enabled": false, "auth": "export" }
   ],
-  "playlists": [
-    {
-      "url": "https://www.youtube.com/playlist?list=PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-      "label": "My skill library",
-      "discover_creators": true,
-      "max_channels": 100,
-      "max_videos": null
-    }
-  ],
-  "clip_dir": "../Clips",
+  "channels": [],
+  "playlists": [],
+  "clip_dir": "clips",
   "db_path": "data/miindex.sqlite",
   "port": 18765,
   "max_per_channel": 400,
   "cookies_from_browser": null,
   "ytdlp_sleep": null,
   "local_files": {
-    "dirs": ["../Archive Clips"],
+    "dirs": [],
     "whisper_cli": "whisper-cli",
     "model": "data/models/ggml-base.en.bin",
     "language": "en"
