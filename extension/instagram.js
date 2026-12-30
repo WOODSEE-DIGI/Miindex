@@ -3,6 +3,7 @@
 (() => {
   const BASE = 'http://127.0.0.1:18765';
   const seen = new Set();
+  const db = new Set(); // IDs already queued/sent to /capture
   const queue = new Map();
   let timer = null;
   let enabled = false;
@@ -63,7 +64,8 @@
   function extractPost(link) {
     const href = link.href;
     const id = shortcodeFromHref(href);
-    if (!id || seen.has(id)) return null;
+    if (!id) return null;
+    // Always queue thumbnail refresh for seen posts (existing rows lack previews).
     seen.add(id);
 
     // Walk up to the post card container (article or a reasonable ancestor).
@@ -99,10 +101,20 @@
     }
     if (caption.length > 2000) caption = caption.slice(0, 2000);
 
-    const img = card.querySelector('img[alt], img[src]');
-    const imageAlt = img ? clean(img.getAttribute('alt')) : '';
-    const rawSrc = img ? img.getAttribute('src') : '';
-    const imageUrl = rawSrc && rawSrc.startsWith('https://') && rawSrc.length < 2000 ? rawSrc : null;
+    // Prefer the post media (Instagram/Facebook CDN) over small profile avatars.
+    const imgs = Array.from(card.querySelectorAll('img'));
+    const mediaImg = imgs.find(i => /fbcdn|cdninstagram|scontent/i.test(i.src || ''))
+      || imgs.find(i => (i.naturalWidth || 0) > 100 && /^https?:\/\//.test(i.src || ''));
+    const altImg = mediaImg || imgs.find(i => /^https?:\/\//.test(i.src || ''));
+    let rawSrc = mediaImg?.src || altImg?.src || '';
+    if (!rawSrc && altImg) {
+      const srcset = altImg.getAttribute('srcset') || '';
+      const first = srcset.split(',')[0]?.trim().split(/\s+/)[0] || '';
+      rawSrc = first;
+    }
+    if (rawSrc.startsWith('//')) rawSrc = 'https:' + rawSrc;
+    const imageAlt = clean(mediaImg?.getAttribute('alt') || altImg?.getAttribute('alt') || '');
+    const imageUrl = rawSrc.startsWith('https://') && rawSrc.length < 4000 ? rawSrc : null;
     const timeEl = card.querySelector('time[datetime]');
     const ts = timeEl ? Date.parse(timeEl.getAttribute('datetime')) : NaN;
 
@@ -118,19 +130,31 @@
     };
   }
 
+  const thumbQueue = new Map();
+
   function flush() {
     timer = null;
-    if (!enabled || queue.size === 0) return;
+    if (!enabled) return;
     const posts = Array.from(queue.values()).slice(0, 200);
     posts.forEach(p => queue.delete(p.id));
-    fetch(BASE + '/capture', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ platform: 'Instagram', posts }),
-    }).catch(() => {
-      // Bridge may be offline; re-queue for next sweep (bounded).
-      posts.forEach(p => { if (queue.size < 500) queue.set(p.id, p); });
-    });
+    const thumbs = Array.from(thumbQueue.values()).slice(0, 200);
+    thumbs.forEach(t => thumbQueue.delete(t.id));
+    if (posts.length) {
+      fetch(BASE + '/capture', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform: 'Instagram', posts }),
+      }).catch(() => {
+        posts.forEach(p => { if (queue.size < 500) queue.set(p.id, p); });
+      });
+    }
+    if (thumbs.length) {
+      fetch(BASE + '/capture/thumbs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: thumbs }),
+      }).catch(() => {});
+    }
   }
 
   function sweep() {
@@ -147,14 +171,17 @@
     }
     for (const link of links) {
       const post = extractPost(link);
-      if (post) {
+      if (!post) continue;
+      if (post.image_url) thumbQueue.set(post.id, { id: post.id, image_url: post.image_url });
+      if (!db.has(post.id)) {
         queue.set(post.id, post);
-        if (queue.size >= 20 && !timer) {
-          timer = setTimeout(flush, 300);
-        }
+        db.add(post.id);
+      }
+      if ((queue.size >= 20 || thumbQueue.size >= 20) && !timer) {
+        timer = setTimeout(flush, 300);
       }
     }
-    if (queue.size > 0 && !timer) timer = setTimeout(flush, 1500);
+    if ((queue.size > 0 || thumbQueue.size > 0) && !timer) timer = setTimeout(flush, 1500);
   }
 
   let sweepTimer = null;

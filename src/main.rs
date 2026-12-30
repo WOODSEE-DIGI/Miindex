@@ -475,6 +475,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/bookmarks", post(api_bookmarks))
         .route("/capture", post(api_capture))
         .route("/capture/ping", post(api_capture_ping))
+        .route("/capture/thumbs", post(api_capture_thumbs))
         .route("/capture/diag", get(api_capture_diag))
         .route("/dead", get(api_dead_list).post(api_dead_mark).delete(api_dead_restore))
         .layer(cors)
@@ -896,7 +897,7 @@ async fn api_capture(
             if !db::has_video(&conn, &video.video_id).map_err(internal)? {
                 db::upsert_video(&mut conn, &video, &segments).map_err(internal)?;
                 if let Some(thumb) = post.image_url.as_deref()
-                    .filter(|u| u.starts_with("https://") && u.len() < 2000)
+                    .filter(|u| u.starts_with("https://") && u.len() < 4000)
                 {
                     db::set_thumb_url(&conn, &video.video_id, thumb).map_err(internal)?;
                 }
@@ -948,6 +949,36 @@ async fn api_capture_ping(Json(body): Json<CapturePing>) -> Json<serde_json::Val
         *guard = Some((chrono::Utc::now().to_rfc3339(), body.url));
     }
     Json(serde_json::json!({"ok": true}))
+}
+
+#[derive(Deserialize)]
+struct CaptureThumbs {
+    items: Vec<ThumbItem>,
+}
+#[derive(Deserialize)]
+struct ThumbItem {
+    id: String,
+    image_url: Option<String>,
+}
+
+/// Update preview URLs for already-captured posts without duplicating rows.
+async fn api_capture_thumbs(
+    State(state): State<AppState>,
+    Json(body): Json<CaptureThumbs>,
+) -> Json<serde_json::Value> {
+    let Ok(conn) = db::open(&state.db_path) else {
+        return Json(serde_json::json!({"ok": false, "updated": 0}));
+    };
+    let mut updated = 0usize;
+    for item in &body.items {
+        if let Some(url) = item.image_url.as_deref().filter(|u| u.starts_with("https://") && u.len() < 4000) {
+            let vid = format!("instagram-{}", item.id);
+            if db::has_video(&conn, &vid).unwrap_or(false) && db::set_thumb_url(&conn, &vid, url).is_ok() {
+                updated += 1;
+            }
+        }
+    }
+    Json(serde_json::json!({"ok": true, "updated": updated}))
 }
 
 async fn api_capture_diag() -> Json<serde_json::Value> {
