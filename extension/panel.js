@@ -129,10 +129,8 @@ function renderHits(hits) {
     resultsEl.innerHTML = [...groups.values()].map((g, gi) => `
       <details class="group" ${gi < 8 ? 'open' : ''}>
         <summary>
-          <span class="ch">${esc(g.meta.channel_label)}</span>
-          <span class="date">${esc(fmtDate(g.meta.upload_date))}</span>
           <span class="title">${esc(g.meta.title)}</span>
-          <span class="n">${g.items.length}×</span>
+          <span class="meta"><span class="ch">${esc(g.meta.channel_label)}</span>${g.meta.upload_date ? ` · <span class="date">${esc(fmtDate(g.meta.upload_date))}</span>` : ''} · <span class="n">${g.items.length} hit${g.items.length === 1 ? '' : 's'}</span></span>
         </summary>
         <div class="hits">${g.items.map(([h, i]) => hitMarkup(h, i, activeQuery)).join('')}</div>
       </details>`).join('');

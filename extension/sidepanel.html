@@ -12,9 +12,11 @@
   </header>
   <div class="bar">
     <input id="q" type="search" placeholder="Exact phrase or words…" autocomplete="off">
-    <select id="channel"><option value="">All channels</option></select>
+    <button id="fulltab" type="button" class="primary">Full tab ↗</button>
+    <button id="settings" type="button" title="Settings">⚙</button>
   </div>
   <div class="filters">
+    <select id="channel"><option value="">All channels</option></select>
     <label>From <input id="from" type="date"></label>
     <label>To <input id="to" type="date"></label>
     <button id="clear" type="button">Clear</button>
@@ -31,10 +33,7 @@
       <option value="comfortable" selected>Comfortable</option>
       <option value="compact">Compact</option>
     </select></label>
-    <label><input id="grouped" type="checkbox" checked> Group by video</label>
-    <span class="spacer"></span>
-    <button id="fulltab" type="button">Full tab ↗</button>
-    <button id="settings" type="button">⚙ Settings</button>
+    <label><input id="grouped" type="checkbox" checked> Group by publisher</label>
   </div>
   <main id="results"></main>
   <footer id="footer"></footer>
