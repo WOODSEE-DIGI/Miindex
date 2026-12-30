@@ -2,16 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>NewsIndex — Settings</title>
+  <title>Miindex — Settings</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body class="fullpage settings">
   <header>
-    <h1>NewsIndex — Settings</h1>
+    <h1>Miindex — Settings</h1>
     <span id="status" class="status">connecting…</span>
   </header>
 
   <main id="settings-main">
+    <section class="card">
+      <h2>Connected platforms</h2>
+      <p class="hint">Platforms and local sources Miindex can index. Credentials are never stored in Miindex — YouTube uses your browser's cookies, and local archives read files you place in your chosen folders.</p>
+      <div id="platforms-list" class="rows"></div>
+      <p class="hint">Instagram support is planned: it will ingest your own Meta data export (posts, likes, saved items) through the local archive adapter. Enable it here when available.</p>
+    </section>
+
     <section class="card">
       <h2>Tracked accounts</h2>
       <p class="hint">Accounts whose full output is crawled on every sync (e.g. a YouTube channel or, later, an Instagram profile). Add by URL, @handle or ID.</p>
@@ -65,6 +72,7 @@
     <section class="card">
       <h2>Local archive</h2>
       <p class="hint">Local audio/video files transcribed on-device with whisper.cpp and indexed alongside online sources. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for provenance.</p>
+      <p class="warning">Only point folders at media you own or have permission to transcribe. A valid Whisper model file is required; an invalid path will silently skip local files during sync.</p>
       <label>Folders (one per line)
         <textarea id="lf-dirs" rows="2" placeholder="../Archive Clips"></textarea>
       </label>
@@ -76,18 +84,34 @@
     </section>
 
     <section class="card">
-      <h2>Bridge &amp; tools</h2>
-      <div class="grid">
-        <label>Port <input id="cfg-port" type="number" min="1" max="65535"></label>
-        <label>Max items per account <input id="cfg-max" type="number" min="1"></label>
-        <label>Cookies from browser <input id="cfg-cookies" type="text" placeholder="chrome, brave, or blank"></label>
-        <label>yt-dlp sleep (seconds) <input id="cfg-sleep" type="text" placeholder="1.5 or blank"></label>
-        <label>clip_dir <input id="cfg-clipdir" type="text"></label>
-        <label>db_path <input id="cfg-dbpath" type="text"></label>
-        <label>yt-dlp <input id="cfg-ytdlp" type="text"></label>
-        <label>ffmpeg <input id="cfg-ffmpeg" type="text"></label>
-      </div>
-      <p id="config-path" class="hint"></p>
+      <details class="advanced">
+        <summary>⚠ Advanced — Bridge &amp; tools (only change if you know what you're doing)</summary>
+        <p class="warning">These settings control local executable paths, the index database location and the localhost port. Wrong values can break syncing, lose your index, or expose your local bridge on a different port. The bridge is restricted to extension origins — do not change the port unless you also update <code>const BASE</code> in <code>panel.js</code> and <code>settings.js</code>.</p>
+        <div class="grid">
+          <label>Port <input id="cfg-port" type="number" min="1" max="65535"></label>
+          <label>Max items per account <input id="cfg-max" type="number" min="1"></label>
+          <label>Cookies from browser <input id="cfg-cookies" type="text" placeholder="chrome, brave, or blank"></label>
+          <label>yt-dlp sleep (seconds) <input id="cfg-sleep" type="text" placeholder="1.5 or blank"></label>
+          <label>clip_dir <input id="cfg-clipdir" type="text"></label>
+          <label>db_path <input id="cfg-dbpath" type="text"></label>
+          <label>yt-dlp <input id="cfg-ytdlp" type="text"></label>
+          <label>ffmpeg <input id="cfg-ffmpeg" type="text"></label>
+        </div>
+        <p id="config-path" class="hint"></p>
+      </details>
+    </section>
+
+    <section class="card">
+      <details class="advanced">
+        <summary>🤖 Agent setup (MCP) — let your AI assistant configure Miindex</summary>
+        <p class="hint">Miindex includes a local MCP server over stdio. Add this to your agent's MCP config, then ask it to "add my YouTube playlist to Miindex" or "sync and search for X". It talks only to the local config and index — no cloud, no credentials shared.</p>
+        <pre id="mcp-snippet"></pre>
+        <div class="addrow">
+          <button id="copy-mcp" type="button">Copy config</button>
+          <span id="mcp-msg" class="hint"></span>
+        </div>
+        <p class="hint">Available tools: <code id="mcp-tools"></code></p>
+      </details>
     </section>
 
     <div class="actions">

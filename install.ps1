@@ -1,10 +1,10 @@
-# NewsIndex installer for Windows — downloads prebuilt binary + MV3 extension.
+# Miindex installer for Windows — downloads prebuilt binary + MV3 extension.
 # Local-only; no telemetry.
 param(
-  [string]$Repo = "WOODSEE-DIGI/NewsIndex",
+  [string]$Repo = "WOODSEE-DIGI/Miindex",
   [string]$Version = "latest",
-  [string]$InstallDir = "$env:LOCALAPPDATA\NewsIndex",
-  [string]$ConfigDir = "$env:APPDATA\NewsIndex"
+  [string]$InstallDir = "$env:LOCALAPPDATA\Miindex",
+  [string]$ConfigDir = "$env:APPDATA\Miindex"
 )
 $ErrorActionPreference = "Stop"
 
@@ -12,19 +12,19 @@ if ($Version -eq "latest") {
   $rel = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest"
   $Version = $rel.tag_name
 }
-$asset = "newsindex-$Version-x86_64-pc-windows-msvc.zip"
+$asset = "miindex-$Version-x86_64-pc-windows-msvc.zip"
 $url = "https://github.com/$Repo/releases/download/$Version/$asset"
-$tmp = Join-Path $env:TEMP ("newsindex-" + [guid]::NewGuid().ToString("N"))
+$tmp = Join-Path $env:TEMP ("miindex-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $tmp | Out-Null
 try {
   Write-Host "==> Downloading $url"
   Invoke-WebRequest -Uri $url -OutFile (Join-Path $tmp "release.zip")
   Expand-Archive (Join-Path $tmp "release.zip") -DestinationPath $tmp -Force
-  $stage = Get-ChildItem $tmp -Directory -Filter "newsindex-*" | Select-Object -First 1
-  if (-not $stage) { throw "Archive did not contain a newsindex-* directory" }
+  $stage = Get-ChildItem $tmp -Directory -Filter "miindex-*" | Select-Object -First 1
+  if (-not $stage) { throw "Archive did not contain a miindex-* directory" }
 
   New-Item -ItemType Directory -Force $InstallDir | Out-Null
-  Copy-Item (Join-Path $stage.FullName "newsindex.exe") (Join-Path $InstallDir "newsindex.exe") -Force
+  Copy-Item (Join-Path $stage.FullName "miindex.exe") (Join-Path $InstallDir "miindex.exe") -Force
   if (Test-Path (Join-Path $InstallDir "extension")) { Remove-Item (Join-Path $InstallDir "extension") -Recurse -Force }
   Copy-Item (Join-Path $stage.FullName "extension") $InstallDir -Recurse -Force
 
@@ -51,12 +51,12 @@ Write-Host @"
 Setup complete.
 
 1. Start the local bridge:
-   & "$InstallDir\newsindex.exe" --config "$config" serve
+   & "$InstallDir\miindex.exe" --config "$config" serve
 
 2. Load the browser extension:
    - Open chrome://extensions -> Developer mode -> Load unpacked
    - Select: $InstallDir\extension
 
-3. Click the NewsIndex toolbar icon and press ⚙ Settings to add channels /
+3. Click the Miindex toolbar icon and press ⚙ Settings to add channels /
    playlists by URL, then "Run sync now".
 "@

@@ -1,4 +1,4 @@
-# NewsIndex — channel-scoped transcript search & clip exporter
+# Miindex — channel-scoped transcript search & clip exporter
 
 > Licensed under **PolyForm Noncommercial 1.0.0** (see `LICENSE.md`). Personal, research and commentary use only — no commercial resale or paid service.
 
@@ -8,12 +8,12 @@ A local, cross-platform (macOS / Windows / Linux) Rust tool plus Manifest V3 bro
 
 ## Why this exists
 
-YouTube search is channel-agnostic, title-optimised, and cannot find a phrase spoken at 04:12 in a video. NewsIndex indexes transcripts of **only the channels you choose**, reconstructs YouTube's rolling auto-caption windows into coherent sentences, and gives timestamped phrase results + one-click clip export.
+YouTube search is channel-agnostic, title-optimised, and cannot find a phrase spoken at 04:12 in a video. Miindex indexes transcripts of **only the channels you choose**, reconstructs YouTube's rolling auto-caption windows into coherent sentences, and gives timestamped phrase results + one-click clip export.
 
 ## Layout
 
 ```
-NewsIndex/
+Miindex/
 ├── Cargo.toml
 ├── config.example.json      # template to copy to config.json
 ├── config.json              # your channel allowlist, clip_dir, db_path, port (gitignored)
@@ -32,8 +32,8 @@ NewsIndex/
 │   ├── popup.html           # compact popup launcher
 │   ├── panel.js / settings.js / panel.css
 │   └── background.js
-├── data/newsindex.sqlite    # local index (created on first sync)
-└── target/release/newsindex # built binary
+├── data/miindex.sqlite    # local index (created on first sync)
+└── target/release/miindex # built binary
 ```
 
 ## Quick install (prebuilt release)
@@ -42,20 +42,37 @@ No Rust toolchain needed. Download a release binary + extension automatically:
 
 ```bash
 # macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/WOODSEE-DIGI/NewsIndex/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/WOODSEE-DIGI/Miindex/main/install.sh | bash
 ```
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/WOODSEE-DIGI/NewsIndex/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/WOODSEE-DIGI/Miindex/main/install.ps1 | iex
 ```
 
-The installer downloads the right prebuilt binary and extension into `~/.local/share/newsindex` (Windows: `%LOCALAPPDATA%\NewsIndex`), checks `yt-dlp`/`ffmpeg`, and writes a starter `config.json` in your OS config dir if none exists. Then:
+The installer downloads the right prebuilt binary and extension into `~/.local/share/miindex` (Windows: `%LOCALAPPDATA%\Miindex`), checks `yt-dlp`/`ffmpeg`, and writes a starter `config.json` in your OS config dir if none exists. Then:
 
-1. Start the bridge: `~/.local/share/newsindex/newsindex --config ~/.config/newsindex/config.json serve`
-2. Open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/newsindex/extension`
-3. Click the NewsIndex toolbar icon → **⚙ Settings** → paste channel/playlist URLs → **Save** → **Run sync now**
+1. Start the bridge: `~/.local/share/miindex/miindex --config ~/.config/miindex/config.json serve`
+2. Open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/miindex/extension`
+3. Click the Miindex toolbar icon → **⚙ Settings** → paste account/collection URLs → **Save** → **Run sync now**
 
-Set `NEWSINDEX_REPO=your-org/NewsIndex` to install from a fork. To build from source instead, see below.
+Set `MIINDEX_REPO=your-org/Miindex` to install from a fork. To build from source instead, see below.
+
+### Let an AI agent set it up (MCP)
+
+Miindex ships a local [MCP](https://modelcontextprotocol.io) server over stdio. Add this to your agent's MCP config (Claude Desktop, OpenCode, etc.), then ask it to "add my YouTube playlist to Miindex" or "sync and search for X":
+
+```json
+{
+  "mcpServers": {
+    "miindex": {
+      "command": "~/.local/share/miindex/miindex",
+      "args": ["--config", "~/.config/miindex/config.json", "mcp"]
+    }
+  }
+}
+```
+
+The Settings page shows the exact snippet with your installed path and a copy button. Tools: `miindex_status`, `miindex_platforms`, `miindex_get_config`, `miindex_set_config`, `miindex_resolve_source`, `miindex_add_source`, `miindex_sync`, `miindex_search`, `miindex_list_publishers`, `miindex_set_publisher_enabled`. The MCP server talks only to the local config and SQLite index — no cloud, no stored credentials.
 
 ## Prerequisites (building from source)
 
@@ -67,11 +84,11 @@ Set `NEWSINDEX_REPO=your-org/NewsIndex` to install from a fork. To build from so
 ## Build
 
 ```bash
-cd "NewsIndex"
+cd "Miindex"
 cargo build --release
 ```
 
-The binary is `target/release/newsindex` (or `newsindex.exe` on Windows). Optionally copy it to `/usr/local/bin` or `~/.local/bin` so `newsindex` works from anywhere.
+The binary is `target/release/miindex` (or `miindex.exe` on Windows). Optionally copy it to `/usr/local/bin` or `~/.local/bin` so `miindex` works from anywhere.
 
 ## Configure channels and playlists
 
@@ -89,7 +106,7 @@ yt-dlp --flat-playlist --dump-single-json --playlist-end 1 "https://www.youtube.
 
 *ABC The Business* is a segment on ABC News Australia, not a separate YouTube channel — its videos are already included.
 
-Paths (`clip_dir`, `db_path`) are relative to `NewsIndex/`, so the folder can be moved between machines.
+Paths (`clip_dir`, `db_path`) are relative to `Miindex/`, so the folder can be moved between machines.
 
 ### Seed from an existing YouTube playlist (small creators, any topic)
 
@@ -118,9 +135,9 @@ Add a `playlists` array to `config.json`. Each playlist is a **curated video sou
 Discovered creator channels are stored in the local SQLite DB (`channel_sources`), not written back to `config.json`. They appear automatically in the extension's channel filter. Manage them with:
 
 ```bash
-newsindex --config config.json sources list
-newsindex --config config.json sources disable UCxxxxxxxxxxxxxxxxxxxxxx
-newsindex --config config.json sources enable  UCxxxxxxxxxxxxxxxxxxxxxx
+miindex --config config.json sources list
+miindex --config config.json sources disable UCxxxxxxxxxxxxxxxxxxxxxx
+miindex --config config.json sources enable  UCxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 Disabling a creator hides it from the extension's channel filter; its already-indexed videos remain searchable under All channels, and playlist membership remains a source (playlist videos are still indexed even if their creator channel is disabled).
@@ -149,43 +166,43 @@ Files you obtain from broadcast archives can be transcribed **on-device** with `
 
 ```bash
 # Index new uploads for all configured channels (resumable; skips known videos)
-newsindex --config config.json sync
+miindex --config config.json sync
 
 # First run: limit to the 50 newest videos per channel
-newsindex --config config.json sync --limit 50
+miindex --config config.json sync --limit 50
 
 # Re-index everything (e.g. after improving caption reconstruction)
-newsindex --config config.json sync --full
+miindex --config config.json sync --full
 
 # Exact phrase or keyword phrase search
-newsindex --config config.json search '"network tokens remain valid"'
-newsindex --config config.json search "data breach" --channel "ABC News Australia" --from 20260101 --limit 50
+miindex --config config.json search '"network tokens remain valid"'
+miindex --config config.json search "data breach" --channel "ABC News Australia" --from 20260101 --limit 50
 
 # Export a clip + transcript + citation JSON
-newsindex --config config.json grab VIDEO_ID 12.5 22.0
+miindex --config config.json grab VIDEO_ID 12.5 22.0
 
 # Index stats
-newsindex --config config.json stats
+miindex --config config.json stats
 
 # Inspect / toggle creator channels discovered from playlists
-newsindex --config config.json sources list
-newsindex --config config.json sources disable CHANNEL_ID
+miindex --config config.json sources list
+miindex --config config.json sources disable CHANNEL_ID
 
 # Transcribe and index local archival media files (whisper.cpp)
-newsindex --config config.json sync-local
-newsindex --config config.json sync-local --full
+miindex --config config.json sync-local
+miindex --config config.json sync-local --full
 
 # Start the localhost bridge for the browser extension
-newsindex --config config.json serve
+miindex --config config.json serve
 ```
 
 ## Browser extension setup
 
 1. Open `chrome://extensions` (or `edge://extensions` / Brave equivalent).
 2. Enable **Developer mode**.
-3. Click **Load unpacked** → select the `NewsIndex/extension` folder.
-4. Run `newsindex --config config.json serve` in the background (leave it running while you use the extension).
-5. Click the NewsIndex toolbar icon, or press **Alt+Shift+N** to open the side panel.
+3. Click **Load unpacked** → select the `Miindex/extension` folder.
+4. Run `miindex --config config.json serve` in the background (leave it running while you use the extension).
+5. Click the Miindex toolbar icon, or press **Alt+Shift+N** to open the side panel.
 6. Press **⚙ Settings** to add channels or playlists by URL, `@handle`, `UC…` or `PL…` ID, edit bridge/local-archive options, toggle discovered creator channels, and trigger **Run sync now**. No JSON editing required.
 7. Type an exact phrase in quotes, filter by channel/date, click **Watch at MM:SS** to jump straight to the moment, or **Grab ±4s clip + transcript** to export.
 
@@ -224,7 +241,7 @@ This tool is for locating and exporting **short attributed excerpts for criticis
 
 ## Troubleshooting
 
-- **"bridge offline"** in extension → run `newsindex --config config.json serve`.
+- **"bridge offline"** in extension → run `miindex --config config.json serve`.
 - **No transcript hits** → check `stats` to see segment count; run `sync --full` if the index was built with an older parser. Some videos have captions disabled (`transcript_source = none`).
 - **`yt-dlp` bot checks** → update `yt-dlp` (`brew upgrade yt-dlp`). For stubborn channels, add `--cookies-from-browser chrome` to the `yt-dlp` invocations in `src/youtube.rs`.
 - **Wrong channel indexed** → use the `UC...` channel ID in `config.json` rather than a handle.

@@ -129,6 +129,13 @@ table.publishers button:hover { background:rgba(245,158,11,.15); }
 .col-type { width:90px; }
 .col-collections { width:36%; }
 .col-action { width:90px; }
+.warning { font-size:12px; color:#fcd34d; background:rgba(245,158,11,.10); border:1px solid rgba(245,158,11,.4); border-radius:6px; padding:8px 10px; margin:8px 0; }
+.badge.ok { color:#4ade80; border-color:rgba(74,222,128,.4); }
+.badge.warn { color:#fbbf24; border-color:rgba(251,191,36,.4); }
+.advanced summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--muted); }
+.advanced summary:hover { color:var(--accent); }
+.advanced[open] summary { color:var(--accent); margin-bottom:6px; }
+pre#mcp-snippet { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px 12px; overflow-x:auto; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color:#cbd5e1; }
 .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:5px 0; border-bottom:1px solid var(--line); font-size:12px; }
 .row:last-child { border-bottom:0; }
 .row code, .row .tag { overflow-wrap:anywhere; }

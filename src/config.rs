@@ -86,8 +86,47 @@ impl LocalFilesConfig {
     }
 }
 
+/// A platform adapter enabled for this installation. Credentials are never stored
+/// here — auth uses local browser cookies or user-supplied exports.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlatformAccount {
+    pub id: String,
+    pub label: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// `cookies_from_browser` (YouTube), `local_files` (archive), or `export` (planned Instagram).
+    #[serde(default)]
+    pub auth: String,
+}
+
+fn default_platforms() -> Vec<PlatformAccount> {
+    vec![
+        PlatformAccount {
+            id: "youtube".into(),
+            label: "YouTube".into(),
+            enabled: true,
+            auth: "cookies_from_browser".into(),
+        },
+        PlatformAccount {
+            id: "local_archive".into(),
+            label: "Local archive".into(),
+            enabled: true,
+            auth: "local_files".into(),
+        },
+        PlatformAccount {
+            id: "instagram".into(),
+            label: "Instagram".into(),
+            enabled: false,
+            auth: "export".into(),
+        },
+    ]
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
+    /// Platforms enabled for this installation (YouTube, local archive, future Instagram).
+    #[serde(default = "default_platforms")]
+    pub platforms: Vec<PlatformAccount>,
     /// Channels the indexer is allowed to crawl. Nothing outside this list is indexed.
     #[serde(default)]
     pub channels: Vec<Channel>,
@@ -134,7 +173,7 @@ fn default_ffmpeg() -> String {
 
 impl Config {
     /// Resolve config relative to the directory containing the config file, so the
-    /// whole NewsIndex folder can be moved between machines without breaking paths.
+    /// whole Miindex folder can be moved between machines without breaking paths.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading config {}", path.display()))?;
@@ -213,7 +252,7 @@ impl Config {
 
     pub fn default_path() -> Result<PathBuf> {
         let dir = dirs::config_dir().context("cannot locate user config dir")?;
-        Ok(dir.join("newsindex").join("config.json"))
+        Ok(dir.join("miindex").join("config.json"))
     }
 }
 
@@ -224,6 +263,7 @@ mod tests {
     #[test]
     fn sleep_only_applies_to_downloads() {
         let cfg = Config {
+            platforms: default_platforms(),
             channels: vec![],
             playlists: vec![],
             clip_dir: PathBuf::from("clips"),

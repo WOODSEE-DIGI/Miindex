@@ -64,12 +64,12 @@ async function init() {
     if (footerEl) {
       footerEl.textContent = stats.last_sync
         ? `Last indexed ${stats.last_sync.slice(0, 16).replace('T', ' ')} · local only`
-        : 'No videos indexed yet — run newsindex sync';
+        : 'No videos indexed yet — run miindex sync';
     }
     await runSearch();
   } catch (e) {
     setStatus('bridge offline', 'err');
-    resultsEl.innerHTML = `<div class="error">Cannot reach NewsIndex at ${BASE}.<br>Run <code>newsindex serve</code> on this machine.</div>`;
+    resultsEl.innerHTML = `<div class="error">Cannot reach Miindex at ${BASE}.<br>Run <code>miindex serve</code> on this machine.</div>`;
   }
 }
 

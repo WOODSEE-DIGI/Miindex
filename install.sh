@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# NewsIndex installer — downloads a prebuilt release binary + MV3 extension,
+# Miindex installer — downloads a prebuilt release binary + MV3 extension,
 # checks prerequisites, and writes a starter config. Local-only; no telemetry.
 set -euo pipefail
 
-REPO="${NEWSINDEX_REPO:-WOODSEE-DIGI/NewsIndex}"
-VERSION="${NEWSINDEX_VERSION:-latest}"
-INSTALL_DIR="${NEWSINDEX_INSTALL_DIR:-$HOME/.local/share/newsindex}"
-CONFIG_DIR="${NEWSINDEX_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/newsindex}"
+REPO="${MIINDEX_REPO:-WOODSEE-DIGI/Miindex}"
+VERSION="${MIINDEX_VERSION:-latest}"
+INSTALL_DIR="${MIINDEX_INSTALL_DIR:-$HOME/.local/share/miindex}"
+CONFIG_DIR="${MIINDEX_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/miindex}"
 CONFIG="$CONFIG_DIR/config.json"
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -38,42 +38,42 @@ install_brew_pkg() {
 }
 
 main() {
-  say "NewsIndex installer ($REPO)"
+  say "Miindex installer ($REPO)"
   local target asset url tmp stage
   target="$(detect_target)"
 
   if ! need curl; then die "curl is required"; fi
 
   if [ "$VERSION" = "latest" ]; then
-    url="https://github.com/$REPO/releases/latest/download/newsindex-latest-$target.tar.gz"
+    url="https://github.com/$REPO/releases/latest/download/miindex-latest-$target.tar.gz"
   else
-    url="https://github.com/$REPO/releases/download/$VERSION/newsindex-$VERSION-$target.tar.gz"
+    url="https://github.com/$REPO/releases/download/$VERSION/miindex-$VERSION-$target.tar.gz"
   fi
   # Fallback: release asset names include the exact tag, so resolve the tag when 'latest'.
   if [ "$VERSION" = "latest" ]; then
     tag="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -1)"
     [ -n "$tag" ] || die "could not determine latest release tag for $REPO"
-    url="https://github.com/$REPO/releases/download/$tag/newsindex-$tag-$target.tar.gz"
+    url="https://github.com/$REPO/releases/download/$tag/miindex-$tag-$target.tar.gz"
     VERSION="$tag"
   fi
 
   say "Downloading $url"
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/newsindex.XXXXXX")"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/miindex.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
   curl -fL --retry 2 -o "$tmp/release.tar.gz" "$url"
   tar xzf "$tmp/release.tar.gz" -C "$tmp"
-  stage="$(find "$tmp" -maxdepth 1 -type d -name 'newsindex-*' | head -1)"
-  [ -n "$stage" ] || die "archive did not contain a newsindex-* directory"
+  stage="$(find "$tmp" -maxdepth 1 -type d -name 'miindex-*' | head -1)"
+  [ -n "$stage" ] || die "archive did not contain a miindex-* directory"
 
   # Quick scan of downloaded binary before installing.
   if need clamscan; then
     say "Scanning downloaded binary"
-    clamscan --no-summary "$stage/newsindex" || die "malware scan failed"
+    clamscan --no-summary "$stage/miindex" || die "malware scan failed"
   fi
 
   mkdir -p "$INSTALL_DIR"
-  cp "$stage/newsindex" "$INSTALL_DIR/newsindex"
-  chmod +x "$INSTALL_DIR/newsindex"
+  cp "$stage/miindex" "$INSTALL_DIR/miindex"
+  chmod +x "$INSTALL_DIR/miindex"
   rm -rf "$INSTALL_DIR/extension"
   cp -R "$stage/extension" "$INSTALL_DIR/extension"
   say "Installed binary + extension to $INSTALL_DIR"
@@ -101,7 +101,7 @@ main() {
 Setup complete.
 
 1. Start the local bridge:
-   "$INSTALL_DIR/newsindex" --config "$CONFIG" serve
+   "$INSTALL_DIR/miindex" --config "$CONFIG" serve
 
 2. Load the browser extension:
    - Open chrome://extensions (or edge://extensions / Brave equivalent)
@@ -109,7 +109,7 @@ Setup complete.
    - Click Load unpacked -> select:
      $INSTALL_DIR/extension
 
-3. Click the NewsIndex toolbar icon and press ⚙ Settings to add channels /
+3. Click the Miindex toolbar icon and press ⚙ Settings to add channels /
    playlists by URL, then "Run sync now".
 
 Everything runs locally on 127.0.0.1. No account, API key, or telemetry.

@@ -65,14 +65,66 @@ async function load() {
     cfg = data.config;
     $('config-path').textContent = `Config file: ${data.config_path}`;
     fillForm();
+    renderMcpSnippet(data.config_path);
     setStatus('connected', 'ok');
+    await loadPlatforms();
     await loadSources();
     await loadSyncStatus();
   } catch (e) {
     setStatus('bridge offline', 'err');
-    $('settings-main').innerHTML = `<div class="error">Cannot reach NewsIndex at ${BASE}.<br>Run <code>newsindex --config config.json serve</code> on this machine.</div>`;
+    $('settings-main').innerHTML = `<div class="error">Cannot reach Miindex at ${BASE}.<br>Run <code>miindex --config config.json serve</code> on this machine.</div>`;
   }
 }
+
+let platformEntries = [];
+
+async function loadPlatforms() {
+  try {
+    const { platforms } = await api('/platforms');
+    platformEntries = platforms;
+    $('platforms-list').innerHTML = platforms.map(p => `
+      <div class="row">
+        <label><input type="checkbox" data-platform="${esc(p.id)}" ${p.enabled ? 'checked' : ''} ${p.id === 'instagram' ? 'disabled' : ''}>
+        <span class="tag">${esc(p.label)}</span></label>
+        <span class="badge ${p.ready ? 'ok' : 'warn'}">${p.ready ? 'ready' : p.id === 'instagram' ? 'planned' : 'not ready'}</span>
+        <span class="hint">${esc(p.detail)}</span>
+        <span class="hint">auth: ${esc(p.auth || 'none')}</span>
+      </div>`).join('') || '<div class="hint">No platforms configured.</div>';
+  } catch (_) {}
+}
+
+$('platforms-list').addEventListener('change', (e) => {
+  const box = e.target.closest('input[data-platform]');
+  if (!box) return;
+  const p = platformEntries.find(x => x.id === box.dataset.platform);
+  if (!p) return;
+  if (!cfg.platforms) cfg.platforms = [];
+  const entry = cfg.platforms.find(x => x.id === p.id);
+  if (entry) entry.enabled = box.checked;
+  else cfg.platforms.push({ id: p.id, label: p.label, enabled: box.checked, auth: p.auth });
+  setStatus(`${p.label} ${box.checked ? 'enabled' : 'disabled'} — press Save`, 'ok');
+});
+
+function renderMcpSnippet(configPath) {
+  const bin = (configPath || '').replace(/config\.[^/\\]+$/, 'miindex');
+  const snippet = {
+    "mcpServers": {
+      "miindex": {
+        "command": bin || "miindex",
+        "args": ["--config", configPath || "config.json", "mcp"]
+      }
+    }
+  };
+  $('mcp-snippet').textContent = JSON.stringify(snippet, null, 2);
+  $('mcp-tools').textContent = 'miindex_status, miindex_platforms, miindex_get_config, miindex_set_config, miindex_resolve_source, miindex_add_source, miindex_sync, miindex_search, miindex_list_publishers, miindex_set_publisher_enabled';
+}
+
+$('copy-mcp').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('mcp-snippet').textContent);
+    $('mcp-msg').textContent = 'Copied ✓';
+  } catch (_) { $('mcp-msg').textContent = 'Select and copy the JSON above'; }
+});
 
 let filterEntries = [];
 

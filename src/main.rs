@@ -1,6 +1,7 @@
 mod config;
 mod db;
 mod local_files;
+mod mcp;
 mod youtube;
 
 use anyhow::{Context, Result};
@@ -17,7 +18,7 @@ use tower_http::cors::{Any, CorsLayer};
 use tracing::info;
 
 #[derive(Parser)]
-#[command(name = "newsindex", about = "Channel-scoped transcript search & clip exporter")]
+#[command(name = "miindex", about = "Channel-scoped transcript search & clip exporter")]
 struct Cli {
     /// Path to config.json (defaults to platform config dir).
     #[arg(long, short = 'c')]
@@ -70,6 +71,8 @@ enum Command {
     },
     /// Start the localhost HTTP bridge for the browser extension.
     Serve,
+    /// Start a local MCP server over stdio for your AI assistant.
+    Mcp,
 }
 
 #[derive(Subcommand)]
@@ -125,7 +128,7 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "newsindex=info".into()),
+                .unwrap_or_else(|_| "miindex=info".into()),
         )
         .init();
 
@@ -172,7 +175,7 @@ async fn main() -> Result<()> {
         } => {
             let conn = db::open(&cfg.db_path)?;
             let video = db::get_video(&conn, &video_id)?
-                .context("video not in index; run `newsindex sync` first")?;
+                .context("video not in index; run `miindex sync` first")?;
             let segments = db::segments_for_video(&conn, &video_id)?;
             let stem = if video.url.starts_with("file://") || video.channel_id == "local" {
                 local_files::grab_clip(&cfg, &video, &segments, start, end)?
@@ -206,6 +209,7 @@ async fn main() -> Result<()> {
             }
         }
         Command::Serve => serve(cfg, cfg_path).await?,
+        Command::Mcp => mcp::serve_stdio(cfg_path)?,
     }
     Ok(())
 }
@@ -454,6 +458,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/sync", post(api_trigger_sync))
         .route("/sync/status", get(api_sync_status))
         .route("/sources", get(api_list_sources).patch(api_set_source))
+        .route("/platforms", get(api_platforms))
         .layer(cors)
         .with_state(state);
 
@@ -675,7 +680,7 @@ async fn api_trigger_sync(State(state): State<AppState>) -> ApiResult<serde_json
         let cfg = bg.cfg.read().map(|c| c.clone()).unwrap_or_else(|_| {
             tracing::error!("config lock poisoned during sync");
             return config::Config {
-                channels: vec![], playlists: vec![],
+                platforms: vec![], channels: vec![], playlists: vec![],
                 clip_dir: PathBuf::new(), db_path: PathBuf::new(), port: 18765,
                 max_per_channel: 0, cookies_from_browser: None, ytdlp_sleep: None,
                 local_files: config::LocalFilesConfig::default(),
@@ -736,6 +741,55 @@ async fn api_set_source(
         return Err(bad_request("unknown channel source"));
     }
     Ok(Json(serde_json::json!({"ok": true})))
+}
+
+fn tool_ok(name: &str) -> bool {
+    std::process::Command::new(name)
+        .arg("-version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok()
+}
+
+/// Live status of platform adapters: which tools/models are available locally.
+/// Never returns credentials, cookie values or personal paths beyond configured ones.
+async fn api_platforms(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let cfg = match state.cfg.read().map(|c| c.clone()) {
+        Ok(c) => c,
+        Err(_) => return Json(serde_json::json!({"platforms": []})),
+    };
+    let platforms: Vec<serde_json::Value> = cfg.platforms.iter().map(|p| {
+        let (ready, detail) = match p.id.as_str() {
+            "youtube" => {
+                let ytdlp = tool_ok(&cfg.ytdlp);
+                let ffmpeg = tool_ok(&cfg.ffmpeg);
+                let cookies = cfg.cookies_from_browser.as_deref().filter(|s| !s.is_empty());
+                let ready = ytdlp && ffmpeg;
+                let detail = match (ytdlp, ffmpeg, cookies) {
+                    (false, _, _) => format!("{} not found", cfg.ytdlp),
+                    (_, false, _) => format!("{} not found", cfg.ffmpeg),
+                    (_, _, Some(b)) => format!("ready · cookies from {}", b),
+                    _ => "ready · no browser cookies (may hit bot checks)".into(),
+                };
+                (ready, detail)
+            }
+            "local_archive" => {
+                let cli = tool_ok(&cfg.local_files.whisper_cli);
+                let model = cfg.local_files.model.as_deref().map(|m| Path::new(m).exists()).unwrap_or(false);
+                (cli && model, format!("whisper-cli {} · model {}",
+                    if cli { "ok" } else { "missing" },
+                    if model { "ok" } else { "missing" }))
+            }
+            "instagram" => (false, "planned — not yet supported".into()),
+            _ => (false, "unknown platform".into()),
+        };
+        serde_json::json!({
+            "id": p.id, "label": p.label, "enabled": p.enabled,
+            "auth": p.auth, "ready": ready, "detail": detail,
+        })
+    }).collect();
+    Json(serde_json::json!({"platforms": platforms}))
 }
 
 #[cfg(test)]
