@@ -478,6 +478,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/health", get(|| async { Json(serde_json::json!({"ok": true})) }))
         .route("/stats", get(api_stats))
         .route("/channels", get(api_channels))
+        .route("/filters", get(api_filters))
         .route("/search", get(api_search))
         .route("/transcript", get(api_transcript))
         .route("/grab", post(api_grab))
@@ -534,6 +535,68 @@ async fn api_channels(State(state): State<AppState>) -> Result<Json<serde_json::
         }
     }
     Ok(Json(serde_json::to_value(channels).unwrap_or_default()))
+}
+
+#[derive(Serialize)]
+struct FilterOption {
+    id: String,
+    label: String,
+    count: i64,
+}
+
+/// Structured filter groups for the search UI: platforms, collections, publishers.
+async fn api_filters(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    let conn = db::open(&state.db_path).map_err(internal)?;
+    let count = |sql: &str| -> i64 {
+        conn.query_row(sql, [], |r| r.get(0)).unwrap_or(0)
+    };
+    let platforms = vec![
+        FilterOption {
+            id: "platform:youtube".into(), label: "YouTube".into(),
+            count: count("SELECT COUNT(*) FROM videos WHERE channel_id NOT IN ('bookmarks','local') AND channel_id NOT LIKE 'capture_%'"),
+        },
+        FilterOption {
+            id: "platform:bookmarks".into(), label: "Web bookmarks".into(),
+            count: count("SELECT COUNT(*) FROM videos WHERE channel_id = 'bookmarks'"),
+        },
+        FilterOption {
+            id: "platform:instagram".into(), label: "Instagram".into(),
+            count: count("SELECT COUNT(*) FROM videos WHERE channel_id LIKE 'capture_%'"),
+        },
+        FilterOption {
+            id: "platform:local".into(), label: "Local archive".into(),
+            count: count("SELECT COUNT(*) FROM videos WHERE channel_id = 'local'"),
+        },
+    ];
+    let mut coll_stmt = conn.prepare(
+        "SELECT channel_label, COUNT(*) FROM videos
+         WHERE channel_id IN ('bookmarks','local') OR channel_id LIKE 'capture_%'
+         GROUP BY channel_label ORDER BY COUNT(*) DESC LIMIT 100",
+    ).map_err(internal)?;
+    let collections: Vec<FilterOption> = coll_stmt.query_map([], |r| {
+        let label: String = r.get(0)?;
+        let n: i64 = r.get(1)?;
+        Ok(FilterOption { id: format!("collection:{}", label), label, count: n })
+    }).map_err(internal)?.collect::<rusqlite::Result<Vec<_>>>().map_err(internal)?;
+    drop(coll_stmt);
+
+    let mut pub_stmt = conn.prepare(
+        "SELECT channel_label, COUNT(*) FROM videos
+         WHERE channel_id NOT IN ('bookmarks','local') AND channel_id NOT LIKE 'capture_%'
+         GROUP BY channel_label ORDER BY channel_label LIMIT 1000",
+    ).map_err(internal)?;
+    let publishers: Vec<FilterOption> = pub_stmt.query_map([], |r| {
+        let label: String = r.get(0)?;
+        let n: i64 = r.get(1)?;
+        Ok(FilterOption { id: format!("publisher:{}", label), label, count: n })
+    }).map_err(internal)?.collect::<rusqlite::Result<Vec<_>>>().map_err(internal)?;
+    drop(pub_stmt);
+
+    Ok(Json(serde_json::json!({
+        "platforms": platforms,
+        "collections": collections,
+        "publishers": publishers,
+    })))
 }
 
 async fn api_search(

@@ -59,13 +59,24 @@ async function init() {
   bindEvents();
   applyViewOptions();
   try {
-    const [stats, channels] = await Promise.all([api('/stats'), api('/channels')]);
-    setStatus(`${stats.videos} videos · ${stats.segments} lines`, 'ok');
-    for (const ch of channels) {
-      const opt = document.createElement('option');
-      opt.value = ch.label;
-      opt.textContent = ch.label;
-      chEl.appendChild(opt);
+    const [stats, filters] = await Promise.all([api('/stats'), api('/filters')]);
+    setStatus(`${stats.videos} items · ${stats.segments} lines`, 'ok');
+    const groups = [
+      ['Platforms', filters.platforms || []],
+      ['Collections', filters.collections || []],
+      ['Publishers', filters.publishers || []],
+    ];
+    for (const [name, opts] of groups) {
+      if (!opts.length) continue;
+      const og = document.createElement('optgroup');
+      og.label = name;
+      for (const o of opts) {
+        const el = document.createElement('option');
+        el.value = o.id;
+        el.textContent = `${o.label} (${o.count})`;
+        og.appendChild(el);
+      }
+      chEl.appendChild(og);
     }
     if (footerEl) {
       footerEl.textContent = stats.last_sync
@@ -92,9 +103,9 @@ function highlight(snippet, query) {
 
 function hitMarkup(h, i, query) {
   const url = String(h.url || '');
-  const isLocal = url.startsWith('file://');
-  const isLink = url.startsWith('https://www.instagram.com/') || (h.channel_label || '').startsWith('Bookmarks');
-  const isVideo = !isLocal && !isLink;
+  const src = String(h.source_type || '');
+  const isLocal = url.startsWith('file://') || src === 'local' || src === 'whisper';
+  const isLink = src === 'bookmark' || src.startsWith('capture:') || (!isLocal && !src.startsWith('youtube') && !src.startsWith('manual') && !src.startsWith('auto'));
   return `
     <div class="hit" data-i="${i}">
       <div class="line">
@@ -202,7 +213,8 @@ function bindEvents() {
     const end = Math.min(hit.duration || hit.end_sec + 4, hit.end_sec + 4);
 
     if (btn.dataset.act === 'open') {
-      const isLink = String(hit.url || '').startsWith('https://www.instagram.com/') || (hit.channel_label || '').startsWith('Bookmarks');
+      const src = String(hit.source_type || '');
+      const isLink = src === 'bookmark' || src.startsWith('capture:');
       const url = isLink ? hit.url : `${hit.url}&t=${Math.floor(hit.start_sec)}s`;
       if (chrome.tabs) await chrome.tabs.create({ url });
       else window.open(url, '_blank');

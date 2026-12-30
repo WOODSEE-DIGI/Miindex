@@ -28,7 +28,9 @@ pub struct Segment {
 #[derive(Debug, Clone, Serialize)]
 pub struct SearchHit {
     pub video_id: String,
+    pub channel_id: String,
     pub channel_label: String,
+    pub source_type: String,
     pub title: String,
     pub upload_date: Option<String>,
     pub duration: i64,
@@ -455,8 +457,9 @@ pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>
     let limit = filter.limit.clamp(1, 1000);
     let q = filter.query.trim();
     let mut sql = String::from(
-        "SELECT s.video_id, v.channel_label, v.title, v.upload_date, v.duration,
-                s.start_sec, s.end_sec, s.text, v.url, bm25(segments_fts) AS rank, t.url
+        "SELECT s.video_id, v.channel_id, v.channel_label, v.transcript_source, v.title,
+                v.upload_date, v.duration, s.start_sec, s.end_sec, s.text, v.url,
+                bm25(segments_fts) AS rank, t.url
          FROM segments_fts
          JOIN segments s ON s.id = segments_fts.rowid
          JOIN videos v ON v.video_id = s.video_id
@@ -479,9 +482,22 @@ pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>
     args.push(fts_query);
 
     if let Some(ch) = &filter.channel {
-        sql.push_str(" AND (v.channel_id = ? OR v.channel_label = ?)");
-        args.push(ch.clone());
-        args.push(ch.clone());
+        if let Some(platform) = ch.strip_prefix("platform:") {
+            match platform {
+                "youtube" => sql.push_str(" AND v.channel_id NOT IN ('bookmarks','local') AND v.channel_id NOT LIKE 'capture_%'"),
+                "bookmarks" => sql.push_str(" AND v.channel_id = 'bookmarks'"),
+                "instagram" => sql.push_str(" AND v.channel_id LIKE 'capture_%'"),
+                "local" => sql.push_str(" AND v.channel_id = 'local'"),
+                _ => {}
+            }
+        } else if let Some(label) = ch.strip_prefix("collection:").or_else(|| ch.strip_prefix("publisher:")) {
+            sql.push_str(" AND v.channel_label = ?");
+            args.push(label.to_string());
+        } else {
+            sql.push_str(" AND (v.channel_id = ? OR v.channel_label = ?)");
+            args.push(ch.clone());
+            args.push(ch.clone());
+        }
     }
     if let Some(d) = &filter.from_date {
         sql.push_str(" AND v.upload_date >= ?");
@@ -498,18 +514,28 @@ pub fn search(conn: &Connection, filter: &SearchFilter) -> Result<Vec<SearchHit>
     let rows = stmt.query_map(
         rusqlite::params_from_iter(args.iter()),
         |r| {
+            let source_type: Option<String> = r.get(3)?;
+            let channel_id: String = r.get(1)?;
+            let source = source_type.unwrap_or_else(|| {
+                if channel_id == "bookmarks" { "bookmark".into() }
+                else if channel_id.starts_with("capture_") { format!("capture:{}", channel_id.trim_start_matches("capture_")) }
+                else if channel_id == "local" { "local".into() }
+                else { "youtube".into() }
+            });
             Ok(SearchHit {
                 video_id: r.get(0)?,
-                channel_label: r.get(1)?,
-                title: r.get(2)?,
-                upload_date: r.get(3)?,
-                duration: r.get(4)?,
-                start_sec: r.get(5)?,
-                end_sec: r.get(6)?,
-                snippet: r.get(7)?,
-                url: r.get(8)?,
-                score: r.get(9)?,
-                thumb_url: r.get(10).ok(),
+                channel_id,
+                channel_label: r.get(2)?,
+                source_type: source,
+                title: r.get(4)?,
+                upload_date: r.get(5)?,
+                duration: r.get(6)?,
+                start_sec: r.get(7)?,
+                end_sec: r.get(8)?,
+                snippet: r.get(9)?,
+                url: r.get(10)?,
+                score: r.get(11)?,
+                thumb_url: r.get(12).ok(),
             })
         },
     )?;
