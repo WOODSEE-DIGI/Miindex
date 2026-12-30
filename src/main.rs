@@ -578,9 +578,14 @@ fn bad_request(msg: impl Into<String>) -> (axum::http::StatusCode, Json<ApiError
 
 async fn api_get_config(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
     let cfg = state.cfg.read().map_err(|_| internal(anyhow::anyhow!("config lock poisoned")))?;
+    let abs_config = state.config_path.canonicalize()
+        .unwrap_or_else(|_| state.config_path.clone());
+    let abs_bin = std::env::current_exe()
+        .unwrap_or_else(|_| PathBuf::from("miindex"));
     Ok(Json(serde_json::json!({
         "config": &*cfg,
-        "config_path": state.config_path.to_string_lossy(),
+        "config_path": abs_config.to_string_lossy(),
+        "binary_path": abs_bin.to_string_lossy(),
     })))
 }
 

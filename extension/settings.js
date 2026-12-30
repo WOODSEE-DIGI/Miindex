@@ -65,7 +65,7 @@ async function load() {
     cfg = data.config;
     $('config-path').textContent = `Config file: ${data.config_path}`;
     fillForm();
-    renderMcpSnippet(data.config_path);
+    renderMcpSnippet(data.config_path, data.binary_path);
     setStatus('connected', 'ok');
     await loadPlatforms();
     await loadSources();
@@ -105,12 +105,13 @@ $('platforms-list').addEventListener('change', (e) => {
   setStatus(`${p.label} ${box.checked ? 'enabled' : 'disabled'} — press Save`, 'ok');
 });
 
-function renderMcpSnippet(configPath) {
-  const bin = (configPath || '').replace(/config\.[^/\\]+$/, 'miindex');
+function renderMcpSnippet(configPath, binaryPath) {
+  // Derive binary path from config path if the backend didn't supply it.
+  const fallbackBin = (configPath || '').replace(/config\.[^/\\]+$/, 'miindex');
   const snippet = {
     "mcpServers": {
       "miindex": {
-        "command": bin || "miindex",
+        "command": binaryPath || fallbackBin || "miindex",
         "args": ["--config", configPath || "config.json", "mcp"]
       }
     }

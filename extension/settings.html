@@ -72,7 +72,7 @@
     <section class="card">
       <h2>Local archive</h2>
       <p class="hint">Local audio/video files transcribed on-device with whisper.cpp and indexed alongside online sources. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for provenance.</p>
-      <p class="warning">Only point folders at media you own or have permission to transcribe. A valid Whisper model file is required; an invalid path will silently skip local files during sync.</p>
+      <p class="hint">A valid Whisper model file is required; an invalid model path will skip local transcription during sync.</p>
       <label>Folders (one per line)
         <textarea id="lf-dirs" rows="2" placeholder="../Archive Clips"></textarea>
       </label>
