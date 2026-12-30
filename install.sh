@@ -44,18 +44,13 @@ main() {
 
   if ! need curl; then die "curl is required"; fi
 
+  # Release assets are named with the exact tag, so resolve 'latest' first.
   if [ "$VERSION" = "latest" ]; then
-    url="https://github.com/$REPO/releases/latest/download/miindex-latest-$target.tar.gz"
-  else
-    url="https://github.com/$REPO/releases/download/$VERSION/miindex-$VERSION-$target.tar.gz"
+    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+      | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -1)"
+    [ -n "$VERSION" ] || die "could not determine latest release tag for $REPO"
   fi
-  # Fallback: release asset names include the exact tag, so resolve the tag when 'latest'.
-  if [ "$VERSION" = "latest" ]; then
-    tag="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -1)"
-    [ -n "$tag" ] || die "could not determine latest release tag for $REPO"
-    url="https://github.com/$REPO/releases/download/$tag/miindex-$tag-$target.tar.gz"
-    VERSION="$tag"
-  fi
+  url="https://github.com/$REPO/releases/download/$VERSION/miindex-$VERSION-$target.tar.gz"
 
   say "Downloading $url"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/miindex.XXXXXX")"

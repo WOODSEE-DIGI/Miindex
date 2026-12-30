@@ -453,7 +453,8 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
                 || s.starts_with("moz-extension://")
                 || s.starts_with("safari-extension://");
             let is_capture_page = path.starts_with("/capture")
-                && (s == "https://www.instagram.com" || s == "http://www.instagram.com");
+                && (s == "https://www.instagram.com" || s == "https://instagram.com"
+                    || s == "http://www.instagram.com" || s == "http://instagram.com");
             is_extension || is_capture_page
         }))
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::OPTIONS])
