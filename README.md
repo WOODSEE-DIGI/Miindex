@@ -80,7 +80,7 @@ The Settings page shows the exact snippet with your installed path and a copy bu
 - **Rust** (`cargo`, `rustc`) — to build
 - **`yt-dlp`** — for discovery, subtitles and clip download (`brew install yt-dlp`)
 - **`ffmpeg`** — for H.264/AAC normalisation (`brew install ffmpeg`)
-- **Optional — only for local audio/video files:** `whisper-cli` (whisper.cpp) + a GGML model. YouTube accounts and collections use caption tracks and do **not** need Whisper. Settings → Local archive has a copyable prompt you can paste into your AI assistant to research and install the current best Whisper setup for your system.
+- **Optional — only for local audio/video files:** `whisper-cli` (whisper.cpp) + a GGML model. YouTube accounts and collections use caption tracks and do **not** need Whisper. Settings → Local archive includes a **copy-and-paste prompt for your own coding agent** (OpenCode, Claude Code, etc.) — copy it manually into your agent's chat and it will research and install the current best Whisper setup for your system. Miindex does not run this prompt itself.
 
 ## Build
 

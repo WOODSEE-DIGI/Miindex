@@ -82,11 +82,12 @@
         <label>Language <input id="lf-lang" type="text" placeholder="en or auto"></label>
       </div>
       <details class="advanced">
-        <summary>Optional — set up local transcription with your AI assistant</summary>
-        <p class="hint">Whisper is <strong>not required</strong> for YouTube accounts or collections — those use caption files. Only needed to transcribe local audio/video. Paste this into your agent and it will research the current best install method for your system, install what's needed and verify it.</p>
+        <summary>Optional — set up local transcription (copy &amp; paste into your agent)</summary>
+        <p class="hint">Whisper is <strong>not required</strong> for YouTube accounts or collections — those use caption files. Only needed to transcribe local audio/video.</p>
+        <p class="hint"><strong>Instructions:</strong> This is a prompt for <em>you</em> to copy and paste manually into OpenCode, Claude Code, or another coding agent of yours — Miindex does not run it automatically. Your agent will research the current best install method for your OS, install it, and verify it works.</p>
         <pre id="whisper-prompt">Miindex needs local speech-to-text (`whisper-cli` from whisper.cpp plus a GGML model) to transcribe local audio/video files. It is optional — YouTube sources use captions and don't need it. Research the current recommended install method for this OS (check the official whisper.cpp docs/releases), install it, download a suitable English GGML model into this project's data/models/ folder, verify `whisper-cli` loads the model successfully, and update `local_files.model` in the config if needed. Don't modify any other project files.</pre>
         <div class="addrow">
-          <button id="copy-whisper-prompt" type="button">Copy prompt</button>
+          <button id="copy-whisper-prompt" type="button">Copy prompt for my agent</button>
           <span id="whisper-msg" class="hint"></span>
         </div>
       </details>
