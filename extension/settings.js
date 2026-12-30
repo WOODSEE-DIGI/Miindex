@@ -1,0 +1,223 @@
+const BASE = 'http://127.0.0.1:18765';
+const $ = (id) => document.getElementById(id);
+
+let cfg = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[c]);
+}
+
+function setStatus(text, cls) {
+  const el = $('status');
+  el.textContent = text;
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+async function api(path, options) {
+  const res = await fetch(BASE + path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
+}
+
+function renderChannels() {
+  $('channels-list').innerHTML = (cfg.channels || []).map((c, i) => `
+    <div class="row">
+      <span class="tag">${esc(c.label || c.id)}</span>
+      <code>${esc(c.id)}</code>
+      <button type="button" data-del-channel="${i}">Remove</button>
+    </div>`).join('') || '<div class="hint">No channels configured.</div>';
+}
+
+function renderPlaylists() {
+  $('playlists-list').innerHTML = (cfg.playlists || []).map((p, i) => `
+    <div class="row">
+      <span class="tag">${esc(p.label || p.url)}</span>
+      <code>${esc(p.url)}</code>
+      <span class="hint">${p.discover_creators === false ? 'creators off' : 'creators on'}</span>
+      <button type="button" data-del-playlist="${i}">Remove</button>
+    </div>`).join('') || '<div class="hint">No playlists configured.</div>';
+}
+
+function fillForm() {
+  const lf = cfg.local_files || {};
+  $('lf-dirs').value = (lf.dirs || []).join('\n');
+  $('lf-model').value = lf.model || '';
+  $('lf-cli').value = lf.whisper_cli || 'whisper-cli';
+  $('lf-lang').value = lf.language || 'en';
+  $('cfg-port').value = cfg.port ?? 18765;
+  $('cfg-max').value = cfg.max_per_channel ?? 400;
+  $('cfg-cookies').value = cfg.cookies_from_browser || '';
+  $('cfg-sleep').value = cfg.ytdlp_sleep ?? '';
+  $('cfg-clipdir').value = cfg.clip_dir || '';
+  $('cfg-dbpath').value = cfg.db_path || '';
+  $('cfg-ytdlp').value = cfg.ytdlp || 'yt-dlp';
+  $('cfg-ffmpeg').value = cfg.ffmpeg || 'ffmpeg';
+  renderChannels();
+  renderPlaylists();
+}
+
+async function load() {
+  try {
+    const data = await api('/config');
+    cfg = data.config;
+    $('config-path').textContent = `Config file: ${data.config_path}`;
+    fillForm();
+    setStatus('connected', 'ok');
+    await loadSources();
+    await loadSyncStatus();
+  } catch (e) {
+    setStatus('bridge offline', 'err');
+    $('settings-main').innerHTML = `<div class="error">Cannot reach NewsIndex at ${BASE}.<br>Run <code>newsindex --config config.json serve</code> on this machine.</div>`;
+  }
+}
+
+async function loadSources() {
+  try {
+    const sources = await api('/sources');
+    $('sources-count').textContent = String(sources.length);
+    $('sources-list').innerHTML = sources.map(s => `
+      <div class="row">
+        <label><input type="checkbox" data-source="${esc(s.channel_id)}" ${s.enabled ? 'checked' : ''}>
+        <span class="tag">${esc(s.channel_label)}</span></label>
+        <code>${esc(s.channel_id)}</code>
+        <span class="hint">${esc(s.origin)}</span>
+      </div>`).join('') || '<div class="hint">No discovered creators yet — add a playlist and run sync.</div>';
+  } catch (_) {}
+}
+
+async function loadSyncStatus() {
+  try {
+    const s = await api('/sync/status');
+    $('sync-status').textContent = s.running
+      ? 'Sync running…'
+      : s.last_error ? `Error: ${s.last_error}`
+      : s.last_result ? `Last sync: ${s.last_result}` : '';
+    $('run-sync').disabled = !!s.running;
+  } catch (_) {}
+}
+
+async function resolveInto(inputId, labelId, kind) {
+  const val = $(inputId).value.trim();
+  if (!val) return;
+  try {
+    const info = await api('/resolve?' + new URLSearchParams({ url: val }));
+    if (info.kind !== kind) {
+      throw new Error(`${inputId === 'ch-input' ? 'Channel' : 'Playlist'} expected, got ${info.kind}`);
+    }
+    $(inputId).value = info.url;
+    if (!$(labelId).value) $(labelId).value = info.label || '';
+    setStatus(`resolved: ${info.label || info.id}`, 'ok');
+  } catch (e) {
+    setStatus(e.message, 'err');
+  }
+}
+
+$('ch-resolve').addEventListener('click', () => resolveInto('ch-input', 'ch-label', 'channel'));
+$('pl-resolve').addEventListener('click', () => resolveInto('pl-input', 'pl-label', 'playlist'));
+
+$('ch-add').addEventListener('click', async () => {
+  const raw = $('ch-input').value.trim();
+  const label = $('ch-label').value.trim();
+  if (!raw) return;
+  try {
+    const info = await api('/resolve?' + new URLSearchParams({ url: raw }));
+    if (info.kind !== 'channel') throw new Error('That looks like a playlist, not a channel');
+    if (!cfg.channels.some(c => c.id === info.id)) {
+      cfg.channels.push({ id: info.id, label: label || info.label || info.id, tag: '' });
+    }
+    $('ch-input').value = ''; $('ch-label').value = '';
+    renderChannels();
+    setStatus('added channel (save to apply)', 'ok');
+  } catch (e) { setStatus(e.message, 'err'); }
+});
+
+$('pl-add').addEventListener('click', async () => {
+  const raw = $('pl-input').value.trim();
+  const label = $('pl-label').value.trim();
+  if (!raw) return;
+  try {
+    const info = await api('/resolve?' + new URLSearchParams({ url: raw }));
+    if (info.kind !== 'playlist') throw new Error('That looks like a channel, not a playlist');
+    if (!cfg.playlists.some(p => p.url.includes(info.id))) {
+      cfg.playlists.push({ url: info.url, label: label || info.label || info.id, discover_creators: true });
+    }
+    $('pl-input').value = ''; $('pl-label').value = '';
+    renderPlaylists();
+    setStatus('added playlist (save to apply)', 'ok');
+  } catch (e) { setStatus(e.message, 'err'); }
+});
+
+$('channels-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-del-channel]');
+  if (!btn) return;
+  cfg.channels.splice(Number(btn.dataset.delChannel), 1);
+  renderChannels();
+});
+$('playlists-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-del-playlist]');
+  if (!btn) return;
+  cfg.playlists.splice(Number(btn.dataset.delPlaylist), 1);
+  renderPlaylists();
+});
+$('sources-list').addEventListener('change', async (e) => {
+  const box = e.target.closest('input[data-source]');
+  if (!box) return;
+  try {
+    await api('/sources', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel_id: box.dataset.source, enabled: box.checked }),
+    });
+    setStatus('source updated', 'ok');
+  } catch (err) { setStatus(err.message, 'err'); }
+});
+
+$('run-sync').addEventListener('click', async () => {
+  try {
+    $('save').click();
+    await api('/sync', { method: 'POST' });
+    setStatus('sync started', 'ok');
+    loadSyncStatus();
+  } catch (e) { setStatus(e.message, 'err'); }
+});
+setInterval(() => { if (cfg) loadSyncStatus(); }, 5000);
+
+$('save').addEventListener('click', async () => {
+  const sleepRaw = $('cfg-sleep').value.trim();
+  const payload = {
+    ...cfg,
+    port: Number($('cfg-port').value) || 18765,
+    max_per_channel: Number($('cfg-max').value) || 400,
+    cookies_from_browser: $('cfg-cookies').value.trim() || null,
+    ytdlp_sleep: sleepRaw ? Number(sleepRaw) : null,
+    clip_dir: $('cfg-clipdir').value.trim(),
+    db_path: $('cfg-dbpath').value.trim(),
+    ytdlp: $('cfg-ytdlp').value.trim() || 'yt-dlp',
+    ffmpeg: $('cfg-ffmpeg').value.trim() || 'ffmpeg',
+    local_files: {
+      ...(cfg.local_files || {}),
+      dirs: $('lf-dirs').value.split('\n').map(s => s.trim()).filter(Boolean),
+      model: $('lf-model').value.trim() || null,
+      whisper_cli: $('lf-cli').value.trim() || 'whisper-cli',
+      language: $('lf-lang').value.trim() || 'en',
+    },
+  };
+  try {
+    const res = await api('/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    cfg = res.config;
+    $('save-msg').textContent = 'Saved ✓';
+    setStatus('saved', 'ok');
+  } catch (e) {
+    $('save-msg').textContent = '';
+    setStatus(e.message, 'err');
+  }
+});
+
+load();

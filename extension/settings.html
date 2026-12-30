@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>NewsIndex — Settings</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body class="fullpage settings">
+  <header>
+    <h1>NewsIndex — Settings</h1>
+    <span id="status" class="status">connecting…</span>
+  </header>
+
+  <main id="settings-main">
+    <section class="card">
+      <h2>Sources</h2>
+      <p class="hint">Add YouTube channels or playlists by URL, @handle, UC… ID or PL… ID. Playlist creators are auto-discovered as filterable sources; only videos in your playlists are indexed for them.</p>
+
+      <h3>Channels</h3>
+      <div id="channels-list" class="rows"></div>
+      <div class="addrow">
+        <input id="ch-input" type="text" placeholder="Paste channel URL, @handle or UC… ID">
+        <input id="ch-label" type="text" placeholder="Display label (optional)">
+        <button id="ch-resolve" type="button">Resolve</button>
+        <button id="ch-add" type="button">Add</button>
+      </div>
+
+      <h3>Playlists</h3>
+      <div id="playlists-list" class="rows"></div>
+      <div class="addrow">
+        <input id="pl-input" type="text" placeholder="Paste playlist URL or PL… ID">
+        <input id="pl-label" type="text" placeholder="Display label (optional)">
+        <button id="pl-resolve" type="button">Resolve</button>
+        <button id="pl-add" type="button">Add</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Sync</h2>
+      <div class="addrow">
+        <button id="run-sync" type="button" class="primary">Run sync now</button>
+        <span id="sync-status" class="hint"></span>
+      </div>
+      <details id="sources-details">
+        <summary>Discovered creator channels (<span id="sources-count">0</span>)</summary>
+        <p class="hint">Toggle to show or hide a creator in the extension's channel filter. Videos already indexed remain searchable.</p>
+        <div id="sources-list" class="rows"></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Local archival files</h2>
+      <p class="hint">Files in these folders are transcribed on-device with whisper.cpp and indexed alongside YouTube. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for archival provenance.</p>
+      <label>Folders (one per line)
+        <textarea id="lf-dirs" rows="2" placeholder="../Archive Clips"></textarea>
+      </label>
+      <label>Whisper model path
+        <input id="lf-model" type="text" placeholder="data/models/ggml-base.en.bin">
+      </label>
+      <div class="grid">
+        <label>whisper-cli <input id="lf-cli" type="text"></label>
+        <label>Language <input id="lf-lang" type="text" placeholder="en or auto"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Bridge &amp; tools</h2>
+      <div class="grid">
+        <label>Port <input id="cfg-port" type="number" min="1" max="65535"></label>
+        <label>Max videos per channel <input id="cfg-max" type="number" min="1"></label>
+        <label>Cookies from browser <input id="cfg-cookies" type="text" placeholder="chrome, brave, or blank"></label>
+        <label>yt-dlp sleep (seconds) <input id="cfg-sleep" type="text" placeholder="1.5 or blank"></label>
+        <label>clip_dir <input id="cfg-clipdir" type="text"></label>
+        <label>db_path <input id="cfg-dbpath" type="text"></label>
+        <label>yt-dlp <input id="cfg-ytdlp" type="text"></label>
+        <label>ffmpeg <input id="cfg-ffmpeg" type="text"></label>
+      </div>
+      <p id="config-path" class="hint"></p>
+    </section>
+
+    <div class="actions">
+      <button id="save" type="button" class="primary">Save settings</button>
+      <span id="save-msg" class="hint"></span>
+    </div>
+  </main>
+
+  <script src="settings.js"></script>
+</body>
+</html>

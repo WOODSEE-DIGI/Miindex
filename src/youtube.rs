@@ -83,6 +83,89 @@ pub fn entry_channel_label(entry: &FlatEntry) -> Option<String> {
         .map(ToString::to_string)
 }
 
+/// Resolve a YouTube URL (channel, playlist, @handle, or video) to a canonical
+/// source descriptor using one flat yt-dlp call. No API key required.
+pub fn resolve_url(cfg: &Config, url: &str) -> Result<serde_json::Value> {
+    #[derive(Deserialize)]
+    struct Top {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        channel: Option<String>,
+        #[serde(default)]
+        channel_id: Option<String>,
+        #[serde(default)]
+        channel_url: Option<String>,
+        #[serde(default)]
+        uploader: Option<String>,
+        #[serde(default)]
+        _type: Option<String>,
+        #[serde(default)]
+        entries: Vec<FlatEntry>,
+    }
+    let mut args = cfg.ytdlp_base_args();
+    args.extend([
+        "--flat-playlist".to_string(),
+        "--dump-single-json".to_string(),
+        "--playlist-end".to_string(),
+        "1".to_string(),
+        "--no-warnings".to_string(),
+        url.to_string(),
+    ]);
+    let output = Command::new(&cfg.ytdlp)
+        .args(&args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .with_context(|| format!("running {}", cfg.ytdlp))?;
+    if !output.status.success() {
+        bail!("could not resolve URL: {}", String::from_utf8_lossy(&output.stderr).trim());
+    }
+    let top: Top = serde_json::from_slice(&output.stdout)
+        .context("parsing yt-dlp resolution JSON")?;
+
+    let is_playlist = top.id.as_deref().map(|s| s.starts_with("PL") || s.starts_with("UU") || s.starts_with("LL") || s.starts_with("FL") || s.starts_with("RD"))
+        .unwrap_or(false) || top.entries.len() > 1;
+
+    if is_playlist {
+        let id = top.id.unwrap_or_default();
+        return Ok(serde_json::json!({
+            "kind": "playlist",
+            "id": id,
+            "label": top.title.unwrap_or_else(|| id.clone()),
+            "url": playlist_url(&id),
+        }));
+    }
+
+    let first = top.entries.into_iter().next();
+    let cid = top.channel_id
+        .or_else(|| first.as_ref().and_then(entry_channel_id))
+        .or_else(|| top.channel_url.as_deref().and_then(|u| extract_uc_from_url(u)))
+        .unwrap_or_default();
+    let label = top.channel
+        .or(top.uploader)
+        .or_else(|| first.as_ref().and_then(entry_channel_label))
+        .unwrap_or_default();
+    if cid.is_empty() {
+        bail!("could not determine channel ID from URL");
+    }
+    Ok(serde_json::json!({
+        "kind": "channel",
+        "id": cid,
+        "label": label,
+        "url": format!("https://www.youtube.com/channel/{}/videos", cid),
+    }))
+}
+
+fn extract_uc_from_url(url: &str) -> Option<String> {
+    let pos = url.rfind("/channel/")?;
+    let rest = &url[pos + "/channel/".len()..];
+    let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    (id.starts_with("UC") && id.len() >= 20).then_some(id)
+}
+
 /// Normalize a playlist URL or bare `PL...` ID to a full YouTube playlist URL.
 pub fn playlist_url(input: &str) -> String {
     let s = input.trim();

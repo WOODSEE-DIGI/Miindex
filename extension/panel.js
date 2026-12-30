@@ -245,6 +245,11 @@ function bindEvents() {
     if (chrome.tabs) chrome.tabs.create({ url });
     else window.open(url, '_blank');
   });
+  $('settings')?.addEventListener('click', () => {
+    const url = chrome.runtime?.getURL ? chrome.runtime.getURL('settings.html') : 'settings.html';
+    if (chrome.tabs) chrome.tabs.create({ url });
+    else window.open(url, '_blank');
+  });
 }
 
 init();

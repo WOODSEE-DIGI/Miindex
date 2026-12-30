@@ -11,7 +11,7 @@ use axum::{Json, Router};
 use clap::{Parser, Subcommand};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::info;
@@ -84,8 +84,19 @@ enum SourceAction {
 
 #[derive(Clone)]
 struct AppState {
-    cfg: Arc<config::Config>,
+    cfg: Arc<std::sync::RwLock<config::Config>>,
+    config_path: PathBuf,
     db_path: PathBuf,
+    sync: Arc<tokio::sync::Mutex<SyncStatus>>,
+}
+
+#[derive(Clone, Default, Serialize)]
+struct SyncStatus {
+    running: bool,
+    started_at: Option<String>,
+    finished_at: Option<String>,
+    last_result: Option<String>,
+    last_error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -194,7 +205,7 @@ async fn main() -> Result<()> {
                 }
             }
         }
-        Command::Serve => serve(cfg).await?,
+        Command::Serve => serve(cfg, cfg_path).await?,
     }
     Ok(())
 }
@@ -407,14 +418,16 @@ fn sync_local(cfg: &config::Config, full: bool) -> Result<()> {
     Ok(())
 }
 
-async fn serve(cfg: config::Config) -> Result<()> {
+async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
     let db_path = cfg.db_path.clone();
     let port = cfg.port;
     info!("bridge listening on 127.0.0.1:{} (extension origin allowlist active)", port);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     let state = AppState {
-        cfg: Arc::new(cfg),
+        cfg: Arc::new(std::sync::RwLock::new(cfg)),
+        config_path,
         db_path,
+        sync: Arc::new(tokio::sync::Mutex::new(SyncStatus::default())),
     };
 
     // Only the local extension origin may call this server. No wildcard origins.
@@ -424,7 +437,7 @@ async fn serve(cfg: config::Config) -> Result<()> {
             "moz-extension://*".parse::<HeaderValue>()?,
             "safari-extension://*".parse::<HeaderValue>()?,
         ])
-        .allow_methods([Method::GET, Method::POST])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::OPTIONS])
         .allow_headers(Any);
 
     let app = Router::new()
@@ -434,6 +447,11 @@ async fn serve(cfg: config::Config) -> Result<()> {
         .route("/search", get(api_search))
         .route("/transcript", get(api_transcript))
         .route("/grab", post(api_grab))
+        .route("/config", get(api_get_config).put(api_put_config))
+        .route("/resolve", get(api_resolve))
+        .route("/sync", post(api_trigger_sync))
+        .route("/sync/status", get(api_sync_status))
+        .route("/sources", get(api_list_sources).patch(api_set_source))
         .layer(cors)
         .with_state(state);
 
@@ -448,7 +466,8 @@ async fn api_stats(State(state): State<AppState>) -> Result<Json<serde_json::Val
 
 async fn api_channels(State(state): State<AppState>) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<ApiError>)> {
     let conn = db::open(&state.db_path).map_err(internal)?;
-    let mut channels = state.cfg.channels.clone();
+    let cfg = state.cfg.read().map_err(|_| internal(anyhow::anyhow!("config lock poisoned")))?;
+    let mut channels = cfg.channels.clone();
     let has_local = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM videos WHERE channel_id = 'local')",
         [], |r| r.get::<_, i64>(0),
@@ -522,10 +541,11 @@ async fn api_grab(
             )
         })?;
     let segments = db::segments_for_video(&conn, &body.video_id).map_err(internal)?;
+    let cfg = state.cfg.read().map_err(|_| internal(anyhow::anyhow!("config lock poisoned")))?;
     let stem = if video.url.starts_with("file://") || video.channel_id == "local" {
-        local_files::grab_clip(&state.cfg, &video, &segments, body.start, body.end)
+        local_files::grab_clip(&cfg, &video, &segments, body.start, body.end)
     } else {
-        youtube::grab_clip(&state.cfg, &video, &segments, body.start, body.end)
+        youtube::grab_clip(&cfg, &video, &segments, body.start, body.end)
     }.map_err(internal)?;
     Ok(Json(serde_json::json!({
         "path": stem.to_string_lossy(),
@@ -541,6 +561,179 @@ fn internal(e: anyhow::Error) -> (axum::http::StatusCode, Json<ApiError>) {
         axum::http::StatusCode::INTERNAL_SERVER_ERROR,
         Json(ApiError { error: format!("{:#}", e) }),
     )
+}
+
+type ApiResult<T> = Result<Json<T>, (axum::http::StatusCode, Json<ApiError>)>;
+
+fn bad_request(msg: impl Into<String>) -> (axum::http::StatusCode, Json<ApiError>) {
+    (axum::http::StatusCode::BAD_REQUEST, Json(ApiError { error: msg.into() }))
+}
+
+async fn api_get_config(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    let cfg = state.cfg.read().map_err(|_| internal(anyhow::anyhow!("config lock poisoned")))?;
+    Ok(Json(serde_json::json!({
+        "config": &*cfg,
+        "config_path": state.config_path.to_string_lossy(),
+    })))
+}
+
+async fn api_put_config(
+    State(state): State<AppState>,
+    Json(new_cfg): Json<config::Config>,
+) -> ApiResult<serde_json::Value> {
+    if new_cfg.port == 0 {
+        return Err(bad_request("port must be > 0"));
+    }
+    // Resolve relative paths against the config file's directory, matching Config::load.
+    let mut cfg = new_cfg;
+    let base = state.config_path.parent().unwrap_or_else(|| Path::new("."));
+    if cfg.db_path.is_relative() {
+        cfg.db_path = base.join(&cfg.db_path);
+    }
+    if cfg.clip_dir.is_relative() {
+        cfg.clip_dir = base.join(&cfg.clip_dir);
+    }
+    for dir in &mut cfg.local_files.dirs {
+        if dir.is_relative() {
+            *dir = base.join(&*dir);
+        }
+    }
+    if let Some(model) = &mut cfg.local_files.model {
+        if model.is_relative() {
+            *model = base.join(&*model);
+        }
+    }
+    cfg.save(&state.config_path).map_err(internal)?;
+    *state.cfg.write().map_err(|_| internal(anyhow::anyhow!("config lock poisoned")))? = cfg.clone();
+    Ok(Json(serde_json::json!({"ok": true, "config": cfg})))
+}
+
+#[derive(Deserialize)]
+struct ResolveQuery {
+    url: String,
+}
+
+/// Resolve a pasted YouTube URL, @handle, UC... channel ID or PL... playlist ID
+/// into the canonical ID and display name, using yt-dlp (no API key).
+async fn api_resolve(
+    State(state): State<AppState>,
+    Query(params): Query<ResolveQuery>,
+) -> ApiResult<serde_json::Value> {
+    let input = params.url.trim();
+    if input.is_empty() {
+        return Err(bad_request("url is required"));
+    }
+    let cfg = state.cfg.read().map_err(|_| internal(anyhow::anyhow!("config lock poisoned")))?.clone();
+
+    // Bare IDs / handles can be resolved without a network call.
+    if input.starts_with("PL") && !input.contains('/') {
+        return Ok(Json(serde_json::json!({
+            "kind": "playlist", "id": input, "label": input, "url": youtube::playlist_url(input)
+        })));
+    }
+    if input.starts_with("UC") && input.len() >= 20 && !input.contains('/') {
+        return Ok(Json(serde_json::json!({
+            "kind": "channel", "id": input, "label": input,
+            "url": format!("https://www.youtube.com/channel/{}/videos", input)
+        })));
+    }
+
+    // Normalize @handle input.
+    let url = if input.starts_with('@') && !input.contains('/') {
+        format!("https://www.youtube.com/{}/videos", input)
+    } else if !input.starts_with("http") {
+        format!("https://www.youtube.com/{}", input.trim_start_matches('/'))
+    } else {
+        input.to_string()
+    };
+
+    let info = tokio::task::spawn_blocking(move || youtube::resolve_url(&cfg, &url))
+        .await
+        .map_err(|e| internal(anyhow::Error::from(e)))?
+        .map_err(|e| bad_request(format!("{:#}", e)))?;
+    Ok(Json(serde_json::json!(info)))
+}
+
+async fn api_trigger_sync(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    {
+        let mut status = state.sync.lock().await;
+        if status.running {
+            return Ok(Json(serde_json::json!({"started": false, "reason": "already running"})));
+        }
+        *status = SyncStatus {
+            running: true,
+            started_at: Some(chrono::Utc::now().to_rfc3339()),
+            finished_at: None,
+            last_result: None,
+            last_error: None,
+        };
+    }
+    let bg = state.clone();
+    tokio::spawn(async move {
+        let cfg = bg.cfg.read().map(|c| c.clone()).unwrap_or_else(|_| {
+            tracing::error!("config lock poisoned during sync");
+            return config::Config {
+                channels: vec![], playlists: vec![],
+                clip_dir: PathBuf::new(), db_path: PathBuf::new(), port: 18765,
+                max_per_channel: 0, cookies_from_browser: None, ytdlp_sleep: None,
+                local_files: config::LocalFilesConfig::default(),
+                ytdlp: "yt-dlp".into(), ffmpeg: "ffmpeg".into(),
+            };
+        });
+        let result = tokio::task::spawn_blocking(move || -> Result<String> {
+            sync_all(&cfg, false, None)?;
+            if cfg.local_files.is_enabled() {
+                sync_local(&cfg, false)?;
+            }
+            let conn = db::open(&cfg.db_path)?;
+            let stats = db::stats(&conn)?;
+            Ok(format!("{} videos · {} segments",
+                stats["videos"].as_i64().unwrap_or(0),
+                stats["segments"].as_i64().unwrap_or(0)))
+        }).await;
+        let mut status = bg.sync.lock().await;
+        status.running = false;
+        status.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        match result {
+            Ok(Ok(summary)) => status.last_result = Some(summary),
+            Ok(Err(e)) => status.last_error = Some(format!("{:#}", e)),
+            Err(e) => status.last_error = Some(format!("{:#}", e)),
+        }
+    });
+    Ok(Json(serde_json::json!({"started": true})))
+}
+
+async fn api_sync_status(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let s = state.sync.lock().await;
+    Json(serde_json::json!({
+        "running": s.running,
+        "started_at": s.started_at,
+        "finished_at": s.finished_at,
+        "last_result": s.last_result,
+        "last_error": s.last_error,
+    }))
+}
+
+async fn api_list_sources(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    let conn = db::open(&state.db_path).map_err(internal)?;
+    Ok(Json(serde_json::to_value(db::list_channel_sources(&conn, false).map_err(internal)?).unwrap_or_default()))
+}
+
+#[derive(Deserialize)]
+struct SourcePatch {
+    channel_id: String,
+    enabled: bool,
+}
+
+async fn api_set_source(
+    State(state): State<AppState>,
+    Json(body): Json<SourcePatch>,
+) -> ApiResult<serde_json::Value> {
+    let conn = db::open(&state.db_path).map_err(internal)?;
+    if !db::set_channel_source_enabled(&conn, &body.channel_id, body.enabled).map_err(internal)? {
+        return Err(bad_request("unknown channel source"));
+    }
+    Ok(Json(serde_json::json!({"ok": true})))
 }
 
 #[cfg(test)]

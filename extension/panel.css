@@ -107,3 +107,32 @@ main.compact .group > summary { padding:6px 11px; }
   border-radius:6px; padding:6px 14px; cursor:pointer; font:inherit;
 }
 footer { padding:7px 12px; border-top:1px solid var(--line); font-size:11px; color:var(--muted); flex:0 0 auto; }
+
+/* Settings page */
+body.settings main { display:flex; flex-direction:column; gap:14px; max-width:960px; width:100%; margin:0 auto; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+.card h2 { font-size:15px; margin:0 0 8px; }
+.card h3 { font-size:13px; margin:14px 0 6px; color:var(--accent); }
+.hint { font-size:11px; color:var(--muted); margin:4px 0; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:5px 0; border-bottom:1px solid var(--line); font-size:12px; }
+.row:last-child { border-bottom:0; }
+.row code, .row .tag { overflow-wrap:anywhere; }
+.tag { color:var(--accent); font-weight:600; }
+.row button, .addrow button, .actions button {
+  background:#262b34; color:var(--fg); border:1px solid var(--line);
+  border-radius:5px; padding:5px 10px; font:inherit; font-size:12px; cursor:pointer;
+  margin-left:auto;
+}
+.addrow { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+.addrow input, .card label input, .card textarea {
+  background:var(--bg); color:var(--fg); border:1px solid var(--line);
+  border-radius:6px; padding:6px 8px; font:inherit; font-size:12px;
+}
+.addrow input[type="text"] { flex:1 1 180px; min-width:0; }
+.addrow button, .actions button { margin-left:0; }
+button.primary { border-color:var(--accent); color:var(--accent); }
+.card label { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--muted); margin-top:8px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px 12px; }
+.card summary { cursor:pointer; font-size:13px; font-weight:600; }
+.actions { display:flex; gap:10px; align-items:center; padding-bottom:20px; }
+.actions .hint { margin:0; }

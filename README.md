@@ -28,14 +28,36 @@ NewsIndex/
 │   ├── manifest.json        # Manifest V3 (Chrome / Edge / Brave; Safari with tweak)
 │   ├── sidepanel.html       # side panel UI (grouped results + view controls)
 │   ├── results.html         # full-window results view for large result sets
+│   ├── settings.html        # settings UI (sources, sync, local archive, bridge)
 │   ├── popup.html           # compact popup launcher
-│   ├── panel.js / panel.css
+│   ├── panel.js / settings.js / panel.css
 │   └── background.js
 ├── data/newsindex.sqlite    # local index (created on first sync)
 └── target/release/newsindex # built binary
 ```
 
-## Prerequisites
+## Quick install (prebuilt release)
+
+No Rust toolchain needed. Download a release binary + extension automatically:
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/WOODSEE-DIGI/NewsIndex/main/install.sh | bash
+```
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/WOODSEE-DIGI/NewsIndex/main/install.ps1 | iex
+```
+
+The installer downloads the right prebuilt binary and extension into `~/.local/share/newsindex` (Windows: `%LOCALAPPDATA%\NewsIndex`), checks `yt-dlp`/`ffmpeg`, and writes a starter `config.json` in your OS config dir if none exists. Then:
+
+1. Start the bridge: `~/.local/share/newsindex/newsindex --config ~/.config/newsindex/config.json serve`
+2. Open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/newsindex/extension`
+3. Click the NewsIndex toolbar icon → **⚙ Settings** → paste channel/playlist URLs → **Save** → **Run sync now**
+
+Set `NEWSINDEX_REPO=your-org/NewsIndex` to install from a fork. To build from source instead, see below.
+
+## Prerequisites (building from source)
 
 - **Rust** (`cargo`, `rustc`) — to build
 - **`yt-dlp`** — for discovery, subtitles and clip download (`brew install yt-dlp`)
@@ -164,7 +186,10 @@ newsindex --config config.json serve
 3. Click **Load unpacked** → select the `NewsIndex/extension` folder.
 4. Run `newsindex --config config.json serve` in the background (leave it running while you use the extension).
 5. Click the NewsIndex toolbar icon, or press **Alt+Shift+N** to open the side panel.
-6. Type an exact phrase in quotes, filter by channel/date, click **Watch at MM:SS** to jump straight to the moment, or **Grab ±4s clip + transcript** to export.
+6. Press **⚙ Settings** to add channels or playlists by URL, `@handle`, `UC…` or `PL…` ID, edit bridge/local-archive options, toggle discovered creator channels, and trigger **Run sync now**. No JSON editing required.
+7. Type an exact phrase in quotes, filter by channel/date, click **Watch at MM:SS** to jump straight to the moment, or **Grab ±4s clip + transcript** to export.
+
+The Settings UI talks to the localhost bridge (`/config`, `/resolve`, `/sync`, `/sync/status`, `/sources`), which writes your `config.json` and applies changes immediately without restarting the bridge. Only local extension origins are allowed to call the bridge (CORS allowlist).
 
 ### Working with lots of results
 

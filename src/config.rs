@@ -170,15 +170,45 @@ impl Config {
         args
     }
 
-    /// Flags only valid for actual media downloads (yt-dlp rejects `--sleep`
+    /// Flags only valid for actual media downloads (yt-dlp rejects `--sleep-interval`
     /// on `--flat-playlist` / `--skip-download` calls).
     pub fn ytdlp_download_args(&self) -> Vec<String> {
         let mut args = self.ytdlp_base_args();
         if let Some(secs) = self.ytdlp_sleep.filter(|s| *s > 0.0) {
-            args.push("--sleep".to_string());
+            args.push("--sleep-interval".to_string());
             args.push(secs.to_string());
         }
         args
+    }
+
+    /// Write config back to disk, making paths relative to the config file's
+    /// directory when possible so the folder remains portable.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let base = path.parent().unwrap_or_else(|| Path::new("."));
+        let mut copy = self.clone();
+        if let Ok(rel) = copy.db_path.strip_prefix(base) {
+            copy.db_path = rel.to_path_buf();
+        }
+        if let Ok(rel) = copy.clip_dir.strip_prefix(base) {
+            copy.clip_dir = rel.to_path_buf();
+        }
+        for dir in &mut copy.local_files.dirs {
+            if let Ok(rel) = dir.strip_prefix(base) {
+                *dir = rel.to_path_buf();
+            }
+        }
+        if let Some(model) = &mut copy.local_files.model {
+            if let Ok(rel) = model.strip_prefix(base) {
+                *model = rel.to_path_buf();
+            }
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let text = serde_json::to_string_pretty(&copy)?;
+        std::fs::write(path, format!("{}\n", text))
+            .with_context(|| format!("writing config {}", path.display()))?;
+        Ok(())
     }
 
     pub fn default_path() -> Result<PathBuf> {
@@ -209,7 +239,7 @@ mod tests {
         let base = cfg.ytdlp_base_args();
         let dl = cfg.ytdlp_download_args();
         assert!(base.contains(&"--cookies-from-browser".to_string()));
-        assert!(!base.contains(&"--sleep".to_string()));
-        assert!(dl.contains(&"--sleep".to_string()));
+        assert!(!base.contains(&"--sleep-interval".to_string()));
+        assert!(dl.contains(&"--sleep-interval".to_string()));
     }
 }
