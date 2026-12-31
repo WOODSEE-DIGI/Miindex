@@ -574,6 +574,8 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/bookmarks/crawl", post(api_bookmarks_crawl))
         .route("/bookmarks/crawl/status", get(api_bookmarks_crawl_status))
         .route("/web-graph", get(api_web_graph))
+        .route("/favourites", get(api_favourites_get).post(api_favourites_post).delete(api_favourites_delete))
+        .route("/feed", get(api_feed))
         .route("/capture", post(api_capture))
         .route("/capture/ping", post(api_capture_ping))
         .route("/capture/thumbs", post(api_capture_thumbs))
@@ -1450,6 +1452,48 @@ async fn api_bookmarks_crawl_status(State(state): State<AppState>) -> Json<serde
 
 async fn api_web_graph(State(state): State<AppState>) -> Json<serde_json::Value> {
     match db::open(&state.db_path).and_then(|c| db::web_graph_stats(&c)) {
+        Ok(v) => Json(v),
+        Err(e) => Json(serde_json::json!({"error": format!("{:#}", e)})),
+    }
+}
+
+#[derive(Deserialize)]
+struct FavouriteBody {
+    kind: String,
+    key: String,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    thumb_url: Option<String>,
+}
+
+async fn api_favourites_get(State(state): State<AppState>) -> Json<serde_json::Value> {
+    match db::open(&state.db_path).and_then(|c| db::list_favourites(&c)) {
+        Ok(v) => Json(serde_json::json!({"favourites": v})),
+        Err(e) => Json(serde_json::json!({"error": format!("{:#}", e)})),
+    }
+}
+
+async fn api_favourites_post(State(state): State<AppState>, Json(body): Json<FavouriteBody>) -> Json<serde_json::Value> {
+    match db::open(&state.db_path).and_then(|c| db::add_favourite(&c, &body.kind, &body.key, body.label.as_deref().unwrap_or(""), body.thumb_url.as_deref().unwrap_or(""))) {
+        Ok(()) => Json(serde_json::json!({"ok": true})),
+        Err(e) => Json(serde_json::json!({"error": format!("{:#}", e)})),
+    }
+}
+
+async fn api_favourites_delete(State(state): State<AppState>, Json(body): Json<FavouriteBody>) -> Json<serde_json::Value> {
+    match db::open(&state.db_path).and_then(|c| db::remove_favourite(&c, &body.kind, &body.key)) {
+        Ok(()) => Json(serde_json::json!({"ok": true})),
+        Err(e) => Json(serde_json::json!({"error": format!("{:#}", e)})),
+    }
+}
+
+async fn api_feed(State(state): State<AppState>) -> Json<serde_json::Value> {
+    match db::open(&state.db_path).and_then(|c| {
+        let favourites = db::list_favourites(&c)?;
+        let items = db::favourites_feed(&c, 24)?;
+        Ok(serde_json::json!({"favourites": favourites, "items": items}))
+    }) {
         Ok(v) => Json(v),
         Err(e) => Json(serde_json::json!({"error": format!("{:#}", e)})),
     }

@@ -189,6 +189,16 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
         CREATE INDEX IF NOT EXISTS idx_videos_channel ON videos(channel_id, upload_date);
         CREATE INDEX IF NOT EXISTS idx_web_pages_domain ON web_pages(domain);
         CREATE INDEX IF NOT EXISTS idx_web_pages_origin ON web_pages(origin, trust_score);
+        -- User-pinned favourite sources for the home feed (no credentials, local only).
+        CREATE TABLE IF NOT EXISTS favourites (
+            kind TEXT NOT NULL,
+            key TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '',
+            thumb_url TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (kind, key)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_web_links_dst ON web_links(dst);
         CREATE INDEX IF NOT EXISTS idx_web_links_src ON web_links(src);
         ",
@@ -415,6 +425,166 @@ pub fn save_web_page(
     }
     tx.commit()?;
     Ok(())
+}
+
+pub fn add_favourite(conn: &Connection, kind: &str, key: &str, label: &str, thumb_url: &str) -> Result<()> {
+    if kind.is_empty() || key.is_empty() { return Ok(()); }
+    conn.execute(
+        "INSERT INTO favourites (kind, key, label, thumb_url, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(kind, key) DO UPDATE SET label=excluded.label, thumb_url=excluded.thumb_url",
+        params![kind, key, label, thumb_url, Utc::now().to_rfc3339()],
+    )?;
+    Ok(())
+}
+
+pub fn remove_favourite(conn: &Connection, kind: &str, key: &str) -> Result<()> {
+    conn.execute("DELETE FROM favourites WHERE kind = ?1 AND key = ?2", params![kind, key])?;
+    Ok(())
+}
+
+pub fn list_favourites(conn: &Connection) -> Result<Vec<serde_json::Value>> {
+    let mut stmt = conn.prepare("SELECT kind, key, label, thumb_url, created_at FROM favourites ORDER BY created_at DESC")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(serde_json::json!({
+            "kind": r.get::<_, String>(0)?,
+            "key": r.get::<_, String>(1)?,
+            "label": r.get::<_, String>(2)?,
+            "thumb_url": r.get::<_, String>(3)?,
+            "created_at": r.get::<_, String>(4)?,
+        }))
+    })?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+}
+
+/// Latest items from the user's favourite sources, interleaved by recency.
+/// Returns up to `limit` cards with thumbnail, title, summary and source label.
+pub fn favourites_feed(conn: &Connection, limit: usize) -> Result<Vec<serde_json::Value>> {
+    let favs = list_favourites(conn)?;
+    if favs.is_empty() { return Ok(Vec::new()); }
+    let channels: Vec<String> = favs.iter().filter(|f| f["kind"] == "channel")
+        .map(|f| f["key"].as_str().unwrap_or("").to_string()).collect();
+    let domains: Vec<String> = favs.iter().filter(|f| f["kind"] == "domain")
+        .map(|f| f["key"].as_str().unwrap_or("").to_string()).collect();
+    let ig_labels: Vec<String> = favs.iter().filter(|f| f["kind"] == "instagram")
+        .map(|f| f["label"].as_str().unwrap_or("").to_string()).collect();
+
+    let mut items: Vec<(String, serde_json::Value)> = Vec::new();
+
+    if !channels.is_empty() {
+        let placeholders = vec!["?"; channels.len()].join(",");
+        let sql = format!(
+            "SELECT v.video_id, v.title, v.description, v.channel_label, v.upload_date,
+                    v.synced_at, v.url, COALESCE(t.url, '') AS thumb
+             FROM videos v LEFT JOIN thumb_urls t ON t.video_id = v.video_id
+             WHERE v.channel_id IN ({})
+               AND NOT EXISTS (SELECT 1 FROM dead_videos d WHERE d.video_id = v.video_id)
+             ORDER BY COALESCE(v.upload_date, '') DESC, v.synced_at DESC LIMIT 120",
+            placeholders
+        );
+        let params: Vec<&dyn rusqlite::ToSql> = channels.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params.as_slice(), |r| {
+            Ok((
+                format!("{}{}", r.get::<_, String>(3)?, r.get::<_, Option<String>>(4)?.unwrap_or_default()),
+                serde_json::json!({
+                    "kind": "youtube",
+                    "video_id": r.get::<_, String>(0)?,
+                    "title": r.get::<_, String>(1)?,
+                    "snippet": r.get::<_, String>(2)?,
+                    "source": r.get::<_, String>(3)?,
+                    "date": r.get::<_, Option<String>>(4)?,
+                    "url": r.get::<_, String>(6)?,
+                    "thumb": r.get::<_, String>(7)?,
+                })
+            ))
+        })?;
+        for r in rows { let (sort, v) = r?; items.push((sort, v)); }
+    }
+
+    if !domains.is_empty() {
+        let placeholders = vec!["?"; domains.len()].join(",");
+        let sql = format!(
+            "SELECT url, title, description, text, domain, fetched_at
+             FROM web_pages WHERE domain IN ({}) AND status = 'ok'
+             ORDER BY fetched_at DESC LIMIT 120",
+            placeholders
+        );
+        let params: Vec<&dyn rusqlite::ToSql> = domains.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params.as_slice(), |r| {
+            let desc: String = r.get(2)?;
+            let text: String = r.get(3)?;
+            let snippet = if !desc.is_empty() { desc } else { text.chars().take(260).collect() };
+            Ok((
+                r.get::<_, String>(5)?,
+                serde_json::json!({
+                    "kind": "web",
+                    "title": r.get::<_, String>(1)?,
+                    "snippet": snippet,
+                    "source": r.get::<_, String>(4)?,
+                    "date": r.get::<_, String>(5)?,
+                    "url": r.get::<_, String>(0)?,
+                    "thumb": "",
+                })
+            ))
+        })?;
+        for r in rows { let (sort, v) = r?; items.push((sort, v)); }
+    }
+
+    if !ig_labels.is_empty() {
+        let placeholders = vec!["?"; ig_labels.len()].join(",");
+        let sql = format!(
+            "SELECT v.video_id, v.title, v.description, v.channel_label, v.upload_date,
+                    v.synced_at, v.url, COALESCE(t.url, '') AS thumb
+             FROM videos v LEFT JOIN thumb_urls t ON t.video_id = v.video_id
+             WHERE v.channel_label IN ({}) AND v.channel_id LIKE 'instagram%'
+               AND NOT EXISTS (SELECT 1 FROM dead_videos d WHERE d.video_id = v.video_id)
+             ORDER BY COALESCE(v.upload_date, '') DESC, v.synced_at DESC LIMIT 120",
+            placeholders
+        );
+        let params: Vec<&dyn rusqlite::ToSql> = ig_labels.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params.as_slice(), |r| {
+            Ok((
+                r.get::<_, String>(4)?.clone(),
+                serde_json::json!({
+                    "kind": "instagram",
+                    "video_id": r.get::<_, String>(0)?,
+                    "title": r.get::<_, String>(1)?,
+                    "snippet": r.get::<_, String>(2)?,
+                    "source": r.get::<_, String>(3)?,
+                    "date": r.get::<_, Option<String>>(4)?,
+                    "url": r.get::<_, String>(6)?,
+                    "thumb": r.get::<_, String>(7)?,
+                })
+            ))
+        })?;
+        for r in rows { let (sort, v) = r?; items.push((sort, v)); }
+    }
+
+    items.sort_by(|a, b| b.0.cmp(&a.0));
+    // Round-robin across sources so one prolific channel cannot crowd out the
+    // other favourites in the start-page grid.
+    let mut by_source: std::collections::BTreeMap<String, Vec<serde_json::Value>> =
+        std::collections::BTreeMap::new();
+    for (_, v) in items {
+        let key = v["source"].as_str().unwrap_or("").to_string();
+        by_source.entry(key).or_default().push(v);
+    }
+    let mut out = Vec::new();
+    loop {
+        let mut added = false;
+        for bucket in by_source.values_mut() {
+            if !bucket.is_empty() {
+                out.push(bucket.remove(0));
+                added = true;
+                if out.len() >= limit { break; }
+            }
+        }
+        if !added || out.len() >= limit { break; }
+    }
+    Ok(out)
 }
 
 pub fn web_graph_stats(conn: &Connection) -> Result<serde_json::Value> {

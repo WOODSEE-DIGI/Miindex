@@ -19,6 +19,44 @@ function thumbFor(videoId) {
   return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
 }
 
+const homeEl = $('home');
+const feedEl = $('feed');
+const favBarEl = $('fav-bar');
+let favourites = [];
+
+function favIdentity(h) {
+  const src = String(h.source_type || '');
+  const url = String(h.url || '');
+  if ((src.startsWith('youtube') || /youtube\.com\/watch|youtu\.be\//.test(url))
+      && String(h.channel_id || '').startsWith('UC')) {
+    return { kind: 'channel', key: String(h.channel_id), label: String(h.channel_label || ''), thumb_url: h.thumb_url || '' };
+  }
+  if (src.startsWith('capture:') || String(h.channel_id || '').startsWith('capture_instagram')) {
+    return { kind: 'instagram', key: String(h.channel_label || ''), label: String(h.channel_label || ''), thumb_url: '' };
+  }
+  if (src === 'documents' || src === 'notes' || src === 'local' || src === 'whisper' || url.startsWith('file://')) {
+    return null;
+  }
+  const m = url.match(/^https?:\/\/([^/]+)/i);
+  if (m) {
+    const domain = m[1].toLowerCase().replace(/^www\./, '');
+    return { kind: 'domain', key: domain, label: domain, thumb_url: '' };
+  }
+  return null;
+}
+
+function isFav(kind, key) {
+  return favourites.some(f => f.kind === kind && f.key === key);
+}
+
+function starMarkup(h) {
+  const id = favIdentity(h);
+  if (!id || !id.key) return '';
+  const on = isFav(id.kind, id.key);
+  return `<button class="star ${on ? 'on' : ''}" data-act="star" data-kind="${esc(id.kind)}" data-key="${esc(id.key)}"
+    data-label="${esc(id.label)}" data-thumb="${esc(id.thumb_url)}" title="${on ? 'Remove favourite' : 'Add to favourites'}">${on ? '★' : '☆'}</button>`;
+}
+
 const INITIAL_LIMIT = 60;
 const MORE_STEP = 60;
 let currentLimit = INITIAL_LIMIT;
@@ -55,6 +93,66 @@ async function api(path, options) {
   return res.json();
 }
 
+function feedCardMarkup(item) {
+  const kind = item.kind || 'web';
+  const imgUrl = item.thumb || (item.video_id ? thumbFor(item.video_id) : '');
+  const thumb = imgUrl ? `<img src="${esc(imgUrl)}" alt="" loading="lazy" onerror="this.parentElement.innerHTML='<div class=domain-art>${esc((item.source || 'M').slice(0, 1).toUpperCase())}</div>'">`
+    : `<div class="domain-art">${esc((item.source || 'M').slice(0, 1).toUpperCase())}</div>`;
+  const badge = kind === 'youtube' ? 'YouTube' : kind === 'instagram' ? 'Instagram' : 'Web';
+  const date = String(item.date || '').slice(0, 10);
+  const favKey = kind === 'youtube' ? 'channel' : kind === 'instagram' ? 'instagram' : 'domain';
+  const favVal = kind === 'youtube' ? '' : (item.source || '');
+  return `<article class="feed-card">
+    <div class="cover">${thumb}<span class="badge">${badge}</span></div>
+    <div class="body">
+      <div class="ftitle">${esc(item.title)}</div>
+      <div class="fsnippet">${esc(item.snippet || '')}</div>
+      <div class="fmeta">
+        <span>${esc(item.source || '')}${date ? ' · ' + esc(date) : ''}</span>
+        <a href="${esc(item.url)}" target="_blank" rel="noopener">Open ↗</a>
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderHome(data) {
+  favourites = data.favourites || [];
+  const items = data.items || [];
+  if (!homeEl) return;
+  if (!favourites.length) {
+    feedEl.innerHTML = '<div class="fav-empty">No favourite sources yet. Click ☆ next to any channel, website or Instagram post in your search results to pin its latest items here.</div>';
+  } else {
+    feedEl.innerHTML = items.length
+      ? items.map(feedCardMarkup).join('')
+      : '<div class="fav-empty">Favourites are pinned — run a sync or bookmark crawl to pull their latest items.</div>';
+  }
+  favBarEl.innerHTML = favourites.length
+    ? `<span class="hint">Pinned sources:</span>` + favourites.map(f =>
+        `<span class="fav-chip" title="${esc(f.kind)}">${esc(f.label || f.key)}
+           <button type="button" data-unstar-kind="${esc(f.kind)}" data-unstar-key="${esc(f.key)}" title="Unpin">×</button>
+         </span>`).join('')
+    : '';
+}
+
+async function loadHome() {
+  if (!feedEl) return;
+  try {
+    renderHome(await api('/feed'));
+  } catch (_) {}
+}
+
+async function toggleFavourite(kind, key, label, thumbUrl) {
+  const exists = isFav(kind, key);
+  try {
+    await api('/favourites', {
+      method: exists ? 'DELETE' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, key, label, thumb_url: thumbUrl || '' }),
+    });
+    await Promise.all([loadHome(), runSearch()]);
+  } catch (e) { setStatus(e.message, 'err'); }
+}
+
 async function init() {
   bindEvents();
   applyViewOptions();
@@ -83,7 +181,7 @@ async function init() {
         ? `Last indexed ${stats.last_sync.slice(0, 16).replace('T', ' ')} · local only`
         : 'No videos indexed yet — run miindex sync';
     }
-    await runSearch();
+    await Promise.all([loadHome(), runSearch()]);
   } catch (e) {
     setStatus('bridge offline', 'err');
     resultsEl.innerHTML = `<div class="error">Cannot reach Miindex at ${BASE}.<br>Run <code>miindex serve</code> on this machine.</div>`;
@@ -114,6 +212,7 @@ function hitMarkup(h, i, query) {
           ? `<span class="ts" title="${isLocal ? 'Local archival file' : 'Saved link'}">${isLink ? '🔗' : fmtTime(h.start_sec)}</span>`
           : `<button class="ts" data-act="open" data-i="${i}" title="Watch at ${fmtTime(h.start_sec)}">${fmtTime(h.start_sec)}</button>`}
         <span class="snippet">${highlight(h.snippet, query)}</span>
+        ${starMarkup(h)}
       </div>
       <div class="actions">
         ${!isLocal && !(src === 'documents' || src === 'notes') ? `<button class="act" data-act="open" data-i="${i}">${isLink ? 'Open link ↗' : 'Watch at ' + fmtTime(h.start_sec)}</button>` : ''}
@@ -152,6 +251,7 @@ function renderHits(hits) {
         <summary>
           ${thumb ? `<img class="thumb" src="${thumb}" alt="" loading="lazy" onerror="this.remove()">` : ''}
           <span class="title">${esc(g.meta.title)}</span>
+          ${starMarkup(g.meta)}
           <span class="meta"><span class="ch">${esc(g.meta.channel_label)}</span>${g.meta.upload_date ? ` · <span class="date">${esc(fmtDate(g.meta.upload_date))}</span>` : ''} · <span class="n">${g.items.length} hit${g.items.length === 1 ? '' : 's'}</span></span>
         </summary>
         <div class="hits">${g.items.map(([h, i]) => hitMarkup(h, i, activeQuery)).join('')}</div>
@@ -185,10 +285,11 @@ function applyViewOptions() {
 async function runSearch() {
   const q = qEl.value.trim();
   activeQuery = q;
+  document.body.classList.toggle('searching', Boolean(q));
   if (!q) {
     allHits = [];
     resultsEl._hits = [];
-    resultsEl.innerHTML = '<div class="empty">Type a phrase, e.g. <code>"network tokens remain valid"</code> or <code>account updater</code></div>';
+    resultsEl.innerHTML = '';
     countEl.textContent = '';
     return;
   }
@@ -205,9 +306,19 @@ async function runSearch() {
 }
 
 function bindEvents() {
+  document.body.addEventListener('click', async (ev) => {
+    const unstar = ev.target.closest('button[data-unstar-kind]');
+    if (unstar) {
+      await toggleFavourite(unstar.dataset.unstarKind, unstar.dataset.unstarKey, '', '');
+    }
+  });
   resultsEl.addEventListener('click', async (ev) => {
     const btn = ev.target.closest('button[data-act]');
     if (!btn) return;
+    if (btn.dataset.act === 'star') {
+      await toggleFavourite(btn.dataset.kind, btn.dataset.key, btn.dataset.label, btn.dataset.thumb);
+      return;
+    }
     const hit = (resultsEl._hits || [])[Number(btn.dataset.i)];
     if (!hit) return;
     const start = Math.max(0, hit.start_sec - 4);
