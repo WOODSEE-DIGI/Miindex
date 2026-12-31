@@ -526,6 +526,31 @@ pub fn build_video(
 
 /// Download just the requested segment as an H.264/AAC MP4, plus timestamped transcript
 /// and a citation JSON sidecar. Returns the stem of the written files.
+/// Turn multi-line yt-dlp stderr into one short, actionable error message.
+pub fn friendly_ytdlp_error(stderr: &str) -> String {
+    let low = stderr.to_ascii_lowercase();
+    if low.contains("cookies are no longer valid") || low.contains("sign in to confirm") || low.contains("not a bot") {
+        return "YouTube rejected the browser cookies (bot check or rotated cookies). \
+                Re-open the YouTube tab in Chrome so cookies refresh, or set \
+                \"cookies_from_browser\": \"chrome\" in config, then retry.".into();
+    }
+    if low.contains("http error 403") || low.contains("403 forbidden") {
+        return "YouTube returned 403. Refresh YouTube in Chrome, then retry.".into();
+    }
+    if low.contains("unable to download video data") || low.contains("timed out") {
+        return "YouTube download timed out or was interrupted — retry in a moment.".into();
+    }
+    if low.contains("requested format is not available") {
+        return "No matching video/audio format for this section — retry with a slightly wider range.".into();
+    }
+    let last = stderr.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("WARNING:") && !l.contains("github.com/yt-dlp"))
+        .last()
+        .unwrap_or("yt-dlp failed");
+    format!("Clip download failed: {}", last.chars().take(220).collect::<String>())
+}
+
 pub fn grab_clip(
     cfg: &Config,
     video: &Video,
@@ -551,6 +576,7 @@ pub fn grab_clip(
     let section = format!("*{:.3}-{:.3}", start, end);
     let mut grab_args = cfg.ytdlp_download_args();
     grab_args.extend([
+        "--force-overwrites".to_string(),
         "--download-sections".to_string(),
         section,
         "--force-keyframes-at-cuts".to_string(),
@@ -571,10 +597,7 @@ pub fn grab_clip(
         .context("running yt-dlp for clip")?;
 
     if !output.status.success() {
-        bail!(
-            "clip download failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
+        bail!("{}", friendly_ytdlp_error(&String::from_utf8_lossy(&output.stderr)));
     }
 
     // Normalise to H.264/AAC MP4 for DaVinci Resolve compatibility.
