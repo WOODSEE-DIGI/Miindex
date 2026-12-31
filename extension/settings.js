@@ -79,8 +79,8 @@ async function load() {
     await loadCrawlStatus();
     await loadSyncStatus();
   } catch (e) {
-    setStatus('bridge offline', 'err');
-    $('settings-main').innerHTML = `<div class="error">Cannot reach Miindex at ${BASE}.<br>Run <code>miindex --config config.json serve</code> on this machine.</div>`;
+    setStatus('error', 'err');
+    $('settings-main').innerHTML = `<div class="error">Settings error: ${esc(e.message)}<br>${BASE ? `Cannot reach Miindex at ${BASE}. ` : ''}Run <code>miindex --config config.json serve</code> on this machine.</div>`;
   }
 }
 
@@ -90,7 +90,9 @@ async function loadPlatforms() {
   try {
     const { platforms } = await api('/platforms');
     platformEntries = platforms;
-    const cap = await new Promise(r => chrome.storage.local.get(['miindex_capture_enabled'], r));
+    const cap = (typeof chrome !== 'undefined' && chrome.storage?.local)
+      ? await new Promise(r => chrome.storage.local.get(['miindex_capture_enabled'], r))
+      : {};
     $('platforms-list').innerHTML = platforms.map(p => {
       const isInstagram = p.id === 'instagram';
       const enabled = isInstagram ? !!cap.miindex_capture_enabled : p.enabled;
@@ -109,10 +111,12 @@ $('platforms-list').addEventListener('change', (e) => {
   const box = e.target.closest('input[data-platform]');
   if (!box) return;
   if (box.dataset.platform === 'instagram') {
-    chrome.storage.local.set({ miindex_capture_enabled: box.checked }, () => {
-      setStatus(`Instagram passive capture ${box.checked ? 'enabled' : 'disabled'}`, 'ok');
-      loadPlatforms();
-    });
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local.set({ miindex_capture_enabled: box.checked }, () => {
+        setStatus(`Instagram passive capture ${box.checked ? 'enabled' : 'disabled'}`, 'ok');
+        loadPlatforms();
+      });
+    }
     return;
   }
   const p = platformEntries.find(x => x.id === box.dataset.platform);
@@ -449,9 +453,12 @@ function renderBookmarkTree() {
 }
 
 function loadBookmarkTrees() {
-  chrome.storage.local.get(['miindex_imported_bookmarks'], (r) => {
+  const withStorage = (cb) => (typeof chrome !== 'undefined' && chrome.storage?.local)
+    ? chrome.storage.local.get(['miindex_imported_bookmarks'], cb)
+    : cb({});
+  withStorage((r) => {
     importedTree = r.miindex_imported_bookmarks || null;
-    if (chrome.bookmarks && chrome.bookmarks.getTree) {
+    if (typeof chrome !== 'undefined' && chrome.bookmarks?.getTree) {
       chrome.bookmarks.getTree((roots) => {
         liveTree = roots || [];
         renderBookmarkTree();
@@ -479,7 +486,9 @@ $('bookmark-file').addEventListener('change', async (e) => {
   try {
     const html = await file.text();
     importedTree = parseBookmarkHtml(html);
-    await new Promise(resolve => chrome.storage.local.set({ miindex_imported_bookmarks: importedTree }, resolve));
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      await new Promise(resolve => chrome.storage.local.set({ miindex_imported_bookmarks: importedTree }, resolve));
+    }
     renderBookmarkTree();
     $('bookmark-msg').textContent = `Imported ${file.name} — tick folders then index`;
   } catch (err) {
@@ -491,7 +500,9 @@ $('bookmark-file').addEventListener('change', async (e) => {
 
 $('clear-imported').addEventListener('click', async () => {
   importedTree = null;
-  await new Promise(resolve => chrome.storage.local.remove('miindex_imported_bookmarks', resolve));
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await new Promise(resolve => chrome.storage.local.remove('miindex_imported_bookmarks', resolve));
+  }
   renderBookmarkTree();
   $('bookmark-msg').textContent = 'Imported bookmarks cleared';
 });
@@ -523,6 +534,10 @@ async function syncSelectedBookmarks(showMessage) {
     .map(x => x.dataset.folder);
   if (!ids.length) {
     if (showMessage) $('bookmark-msg').textContent = 'Select at least one folder first.';
+    return;
+  }
+  if (typeof chrome === 'undefined' || !chrome.bookmarks?.getSubTree) {
+    $('bookmark-msg').textContent = 'Live browser bookmark folders are available in the extension settings; use Import bookmarks HTML here.';
     return;
   }
   try {
