@@ -88,6 +88,47 @@ Handy commands: `miindex open` (open web UI), `miindex --config <path> service s
 
 Set `MIINDEX_REPO=your-org/Miindex` to install from a fork. To build from source instead, see below.
 
+## System requirements & recommended hardware
+
+Miindex is a single local Rust binary (~30–80 MB RAM) backed by SQLite FTS5. **No GPU, cloud account, API key or database server is required.** Local transcription is optional and runs entirely on-device via `whisper.cpp`.
+
+### Dependencies
+
+| Component | Needed for | Installed by |
+|---|---|---|
+| Prebuilt `miindex` binary | Everything | `install.sh` / `install.ps1` |
+| `yt-dlp` | YouTube discovery & captions | Homebrew (macOS) / pipx or package manager (Linux/Windows) |
+| `ffmpeg` | Video/audio clip export (`Grab ±4s`) | Homebrew / package manager |
+| `pdftotext` (poppler) | Indexing `.pdf` notes | Homebrew / `poppler-utils` |
+| `whisper-cli` + GGML model | **Optional** — local audio/video transcription only | Manual (see Settings → Local archive) |
+| `clamscan` (ClamAV) | Optional installer malware scan | Optional |
+
+### RAM & storage tiers
+
+| Use case | Minimum RAM | Disk |
+|---|---|---|
+| Websites, bookmarks, YouTube captions, Instagram, notes/docs, search, clip export | **8 GB** | Few hundred MB–few GB (10,000 websites ≈ 1–20 GB of text/FTS/link graph) |
+| Local transcription with `tiny.en` / `base.en` (~75–142 MB model) | **8 GB** | +0.2 GB |
+| Local transcription with `small.en` (~466 MB model) | **8 GB** (unverified speed on A18 Pro) | +0.5 GB |
+| Local transcription with `medium.en` (~1.5 GB) / `large-v3` (~3.1 GB) — **recommended minimum: 16 GB** | **16 GB+** | +1.5–3.5 GB |
+| Archiving full local video files in addition to the index | — | 100s of GB–TB (media only; the index stays small) |
+
+Whisper model RAM footprints (CPU AVX2 on x86, Apple Silicon Core ML on M/A-series; no GPU needed):
+`tiny.en` ~1 GB · `base.en` ~1.5 GB · `small.en` ~2.5 GB · `medium.en` ~5 GB · `large-v3` ~8–10 GB.
+
+Supported OS: macOS (arm64 / x86_64), Windows 10+ (x86_64), Linux x86_64. Main web UI works in Chrome, Firefox, Safari and Edge; the optional MV3 clipper extension is Chromium-family. On macOS/Linux the installer sets up a login auto-start service (launchd / systemd user); on Windows `install.ps1` prints the background-start command.
+
+### Apple Silicon Macs (verified from [Apple Tech Specs](https://www.apple.com/mac-mini/specs/) & [MacBook Neo specs](https://www.apple.com/macbook-neo/specs/))
+
+| Machine | Config | Miindex fit |
+|---|---|---|
+| **Mac mini (M6)** | 16 GB unified (configurable to 24/32 GB), 153–170 GB/s, 2.5Gb Ethernet, 3× Thunderbolt 4 | **Great always-on local search server.** 16 GB base hits the recommended minimum — `medium.en` works, `large-v3` is tight; 24/32 GB is comfortable for `large-v3` |
+| **Mac mini (M5 Pro)** | 24 GB unified (configurable to 48/64 GB), 307 GB/s, Thunderbolt 5 | **Best small-footprint server for heavy transcription** — `large-v3` runs comfortably with headroom for a large FTS5 index |
+| **MacBook Neo** | A18 Pro, 8 GB unified, 60 GB/s, 256/512 GB SSD | **Full Miindex works** (web/YouTube/bookmarks/docs, favourites, clip export). Use `tiny.en`/`base.en` (or `small.en`) for local transcription; `large-v3` is too large for 8 GB |
+| **M1 Max 64 GB / M1 Ultra 128 GB** | Apple Silicon, high unified memory | Run `large-v3` with large headroom and instant FTS5 via page cache |
+
+For any Apple Silicon Mac with **16 GB or more**, `medium.en` or `large-v3` is a realistic local-transcription setup. On 8 GB machines, stick to `tiny.en`/`base.en` (or `small.en`) and keep `large-v3` off.
+
 ### One-prompt setup with your own AI agent
 
 Copy and paste this into OpenCode (or Claude Code / another coding agent) to have it install and wire up Miindex for you:
