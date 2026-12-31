@@ -14,7 +14,7 @@
   <main id="settings-main">
     <nav id="settings-nav" class="settings-nav">
       <button type="button" data-page="overview" class="active">Overview &amp; pinned</button>
-      <button type="button" data-page="youtube">YouTube</button>
+      <button type="button" data-page="youtube">Sources</button>
       <button type="button" data-page="websites">Websites &amp; bookmarks</button>
       <button type="button" data-page="local">Local files</button>
       <button type="button" data-page="advanced">Theme &amp; advanced</button>
@@ -57,31 +57,43 @@
 
     <div class="settings-page" data-page="youtube">
     <section class="card">
-      <h2>Tracked accounts</h2>
-      <p class="hint">Accounts whose full output is crawled on every sync (e.g. a YouTube channel or, later, an Instagram profile). Add by URL, @handle or ID.</p>
-      <div id="channels-list" class="rows"></div>
+      <h2>Add a source</h2>
+      <p class="hint">Paste a <strong>YouTube channel</strong> (URL, <code>@handle</code> or <code>UC…</code> ID) to crawl its full upload history, or a <strong>playlist / Instagram Saved collection</strong> URL to index a curated set. Miindex detects which one you pasted. No account or API key needed; YouTube uses browser cookies only if you opt in.</p>
       <div class="addrow">
-        <input id="ch-input" type="text" placeholder="Paste account URL, @handle or ID">
-        <input id="ch-label" type="text" placeholder="Display label (optional)">
-        <button id="ch-resolve" type="button">Resolve</button>
-        <button id="ch-add" type="button">Add</button>
+        <input id="src-input" type="text" placeholder="Paste a YouTube channel, playlist or Instagram collection URL">
+        <input id="src-label" type="text" placeholder="Display label (optional)">
+        <button id="src-resolve" type="button">Resolve</button>
+        <button id="src-add" type="button" class="primary">Add source</button>
+        <span id="src-msg" class="hint"></span>
       </div>
-
-      <h3>Collections</h3>
-      <p class="hint">Curated sets of items to index (e.g. a YouTube playlist, Instagram saved collection or local archive folder). Their publishers appear in Indexed publishers below.</p>
-      <div id="playlists-list" class="rows"></div>
+      <div class="hint" style="margin-top:10px">Advanced manual entry (usually not needed):</div>
+      <div class="addrow" style="margin-top:6px">
+        <input id="ch-input" type="text" placeholder="Channel URL, @handle or ID">
+        <input id="ch-label" type="text" placeholder="Label">
+        <button id="ch-resolve" type="button">Resolve</button>
+        <button id="ch-add" type="button">Add channel</button>
+      </div>
       <div class="addrow">
-        <input id="pl-input" type="text" placeholder="Paste collection URL or ID">
-        <input id="pl-label" type="text" placeholder="Display label (optional)">
+        <input id="pl-input" type="text" placeholder="Playlist or collection URL/ID">
+        <input id="pl-label" type="text" placeholder="Label">
         <button id="pl-resolve" type="button">Resolve</button>
-        <button id="pl-add" type="button">Add</button>
+        <button id="pl-add" type="button">Add collection</button>
       </div>
     </section>
 
     <section class="card">
-      <h2>YouTube channels (<span id="filter-count">0</span>)</h2>
-      <p class="hint">YouTube channels in the search filter. <span class="badge">account</span> = full channel source; <span class="badge">discovered</span> = creator found in one of your collections. "Track" adds a channel as a full source.</p>
-      <input id="filter-search" type="search" placeholder="Filter by channel or collection…">
+      <h2>Sources you added</h2>
+      <p class="hint">These are your explicit choices in <code>config.json</code>. <strong>Tracked channels</strong> are fully crawled on every sync; <strong>collections</strong> are curated sets whose creators are registered as <em>from collection</em> — only items in the collection are indexed unless you click <strong>Track</strong> below.</p>
+      <h3>Tracked channels (full crawl)</h3>
+      <div id="channels-list" class="rows"></div>
+      <h3>Collections (curated sets)</h3>
+      <div id="playlists-list" class="rows"></div>
+    </section>
+
+    <section class="card">
+      <h2>All YouTube channels (<span id="filter-count">0</span>)</h2>
+      <p class="hint">Every channel in your index — tracked channels plus creators discovered in your collections. <strong>Show</strong> ticks what appears in the search dropdown. <strong>Track</strong> promotes a discovered creator to a full-channel source (appears above); <strong>Untrack</strong> demotes it back to collection-only without deleting indexed videos.</p>
+      <input id="filter-search" type="search" placeholder="Filter by channel, ID or collection…">
       <div class="table wrap">
         <table class="publishers">
           <thead>

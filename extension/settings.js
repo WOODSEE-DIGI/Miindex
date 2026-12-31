@@ -209,7 +209,7 @@ async function loadSources() {
       return {
         id: ch.id,
         label: ch.label,
-        kind: tracked ? 'account' : 'discovered',
+        kind: tracked ? 'tracked' : 'from collection',
         collections: src?.collections || [],
         url: ch.id === 'local' ? '' : (tracked ? '' : `https://www.youtube.com/channel/${ch.id}/videos`),
         enabled: tracked ? true : (src?.enabled ?? true),
@@ -228,26 +228,35 @@ function renderFilterList() {
     e.collections.some(c => c.toLowerCase().includes(needle)));
   $('sources-list').innerHTML = rows.map(e => `
     <tr>
-      <td><input type="checkbox" data-source="${esc(e.id)}" ${e.enabled ? 'checked' : ''} ${e.kind === 'account' ? 'disabled' : ''}></td>
+      <td><input type="checkbox" data-source="${esc(e.id)}" ${e.enabled ? 'checked' : ''} ${e.kind === 'tracked' ? 'disabled' : ''}></td>
       <td><span class="tag">${esc(e.label)}</span><br><code>${esc(e.id)}</code></td>
       <td><span class="badge">${e.kind}</span></td>
       <td>${e.collections.length ? e.collections.map(c => `<span class="pill">${esc(c)}</span>`).join('') : '<span class="hint">—</span>'}</td>
-      <td>${e.kind === 'discovered'
-        ? `<button type="button" data-track="${esc(e.id)}">Track</button>`
-        : '<span class="hint">tracked</span>'}</td>
-    </tr>`).join('') || '<tr><td colspan="5" class="hint">No matching publishers.</td></tr>';
+      <td>${e.kind === 'tracked'
+        ? `<button type="button" data-untrack="${esc(e.id)}">Untrack</button>`
+        : `<button type="button" data-track="${esc(e.id)}">Track</button>`}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="hint">No matching channels.</td></tr>';
 }
 
-$('sources-list').addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-track]');
-  if (!btn) return;
-  const entry = filterEntries.find(x => x.id === btn.dataset.track);
-  if (!entry || cfg.channels.some(c => c.id === entry.id)) return;
-  cfg.channels.push({ id: entry.id, label: entry.label, tag: '' });
-  entry.kind = 'account';
+$('sources-list').addEventListener('click', async (e) => {
+  const track = e.target.closest('button[data-track]');
+  const untrack = e.target.closest('button[data-untrack]');
+  if (!track && !untrack) return;
+  const id = track ? track.dataset.track : untrack.dataset.untrack;
+  const entry = filterEntries.find(x => x.id === id);
+  if (!entry) return;
+  if (track) {
+    if (cfg.channels.some(c => c.id === id)) return;
+    cfg.channels.push({ id, label: entry.label, tag: '' });
+    setStatus(`tracking full channel: ${entry.label}`, 'ok');
+  } else {
+    cfg.channels = cfg.channels.filter(c => c.id !== id);
+    setStatus(`collection-only: ${entry.label}`, 'ok');
+  }
+  entry.kind = track ? 'tracked' : 'from collection';
   renderChannels();
   renderFilterList();
-  setStatus(`added ${entry.label} to tracked accounts — press Save`, 'ok');
+  $('save').click();
 });
 
 $('filter-search').addEventListener('input', renderFilterList);
@@ -278,6 +287,43 @@ async function resolveInto(inputId, labelId, kind) {
     setStatus(e.message, 'err');
   }
 }
+
+// Unified source adder: auto-detects channel vs playlist/collection.
+async function addUnifiedSource(resolveOnly) {
+  const raw = ($('src-input').value || '').trim();
+  const label = ($('src-label').value || '').trim();
+  if (!raw) { $('src-msg').textContent = 'Paste a channel, playlist or Instagram collection URL first.'; return; }
+  try {
+    const info = await api('/resolve?' + new URLSearchParams({ url: raw }));
+    $('src-msg').textContent = `Detected ${info.kind}: ${info.label || info.id}`;
+    if (resolveOnly) {
+      $('src-input').value = info.url || raw;
+      if (!label && info.label) $('src-label').value = info.label;
+      return;
+    }
+    if (info.kind === 'channel') {
+      if (!cfg.channels.some(c => c.id === info.id)) {
+        cfg.channels.push({ id: info.id, label: label || info.label || info.id, tag: '' });
+      }
+      $('src-msg').textContent = `Added tracked channel: ${label || info.label || info.id}`;
+      renderChannels();
+    } else if (['playlist', 'collection'].includes(info.kind)) {
+      if (!cfg.playlists.some(p => p.url.includes(info.id))) {
+        cfg.playlists.push({ url: info.url, label: label || info.label || info.id, discover_creators: true });
+      }
+      $('src-msg').textContent = `Added collection: ${label || info.label || info.id}`;
+      renderPlaylists();
+    } else {
+      $('src-msg').textContent = `Unsupported source type: ${info.kind}`;
+      return;
+    }
+    $('src-input').value = ''; $('src-label').value = '';
+    $('save').click();
+    await loadSources();
+  } catch (err) { setStatus(err.message, 'err'); }
+}
+$('src-resolve').addEventListener('click', () => addUnifiedSource(true));
+$('src-add').addEventListener('click', () => addUnifiedSource(false));
 
 $('ch-resolve').addEventListener('click', () => resolveInto('ch-input', 'ch-label', 'channel'));
 $('pl-resolve').addEventListener('click', () => resolveInto('pl-input', 'pl-label', 'playlist'));
