@@ -1,14 +1,42 @@
-# Miindex — channel-scoped transcript search & clip exporter
+# Miindex — your own local, customisable Google
 
 > Licensed under **PolyForm Noncommercial 1.0.0** (see `LICENSE.md`). Personal, research and commentary use only — no commercial resale or paid service.
 
-A local, cross-platform (macOS / Windows / Linux) Rust tool plus Manifest V3 browser extension for finding an exact phrase spoken in chosen news channels, jumping to the timestamp, and exporting a Resolve-ready clip + timestamped transcript + citation JSON.
+**Miindex is a personal search engine you build yourself.** Instead of trusting a corporation to decide what the web contains, you feed it the websites, YouTube channels, Instagram accounts, bookmarks, notes and local files you actually care about. It catalogues all of their text in a local SQLite FTS5 index so you can find an exact phrase, a half-remembered sentence or a specific moment **in milliseconds**, completely offline.
 
-**No YouTube API key, no licence fees, no cloud, no telemetry.** It uses `yt-dlp` (which you already have) to discover uploads and fetch captions, and SQLite FTS5 for instant full-text phrase search.
+And it doesn't stop at what you saved today: **once a source is added, new content published by that source is automatically indexed on your next sync.** Your favourite channels, websites and accounts become a living, personalised search index that grows with you.
+
+> **Everything is local.** No cloud, no account, no API key, no telemetry, no search history leaving your machine. Your data lives in one SQLite file and a folder of local config. You control every source, and you can export your bookmark folder lists to share with mates so they can import the same sources and search them too.
+
+## What you can feed into Miindex
+
+| Source | How you add it | What gets indexed |
+|---|---|---|
+| **Websites & articles** | Import/tick bookmark folders, or click **✂ Clip this page** on any page you're browsing | Full page text, title, description, author, canonical URL, and outbound links |
+| **YouTube channels & playlists** | Paste a channel URL, `@handle`, `UC…` ID or playlist URL in Settings | Every video's full transcript, title, description, upload date, thumbnails, plus **one-click clip export** |
+| **Instagram** | Passive capture as you scroll (no clicks, no API calls, no cookies) | Captions, authors, shortcodes, timestamps |
+| **Notes & documents** | Drag-and-drop a folder into Settings → **Notes & documents** (or pick one) | `.md`, `.txt`, `.html`, `.pdf` full text |
+| **Local audio & video** | Drag-and-drop a folder into Settings → **Local archive** | On-device `whisper.cpp` transcription + clip export |
+
+Every drop zone shows a **confirmation box** before indexing so you never add a folder by accident.
+
+### Your start page: latest from favourites
+
+The main page opens with a grid of the **latest articles, videos and posts from the sources you've starred** (★), interleaved so no single channel crowds out the rest. Star any channel, website domain or Instagram account from your results, and its newest content appears at the top of Miindex. The search box sits just below a clear divider — type a query and the grid gives way to instant, grouped results.
+
+### Share your curated sources with friends
+
+Your bookmark folders are just lists of URLs. Export a folder's URLs from Miindex and send the file to a friend — they import it into their own Miindex and instantly get the same catalogue of trusted websites, ready to search. No account sync, no shared database, no cloud: just a portable list of *your* taste.
+
+### Video: YouTube channels + export
+
+Add YouTube channels or curated playlists and Miindex indexes their transcripts into the same search index. Search an exact phrase spoken in a video, jump straight to the timestamp (`Watch at MM:SS`), or click **Grab ±4s clip + transcript** to export a Resolve-ready `.mp4` plus a timestamped transcript and citation JSON. Discovered creators from a playlist are filter-only unless you choose to **Track** them, keeping the index focused.
 
 ## Why this exists
 
-YouTube search is channel-agnostic, title-optimised, and cannot find a phrase spoken at 04:12 in a video. Miindex indexes transcripts of **only the channels you choose**, reconstructs YouTube's rolling auto-caption windows into coherent sentences, and gives timestamped phrase results + one-click clip export.
+Google is built to index the whole web and guess what you meant. Miindex is built to index **only what you trust**, and answer exactly. If you bookmark an article, you probably trust the author and want more of their work — Miindex keeps your bookmarks, their sites, their channels and their new output in one fast, private index that you can shape and share.
+
+## Layout
 
 ## Layout
 
@@ -248,7 +276,17 @@ The browser extension is a lightweight secondary UI: click **✂ Clip this page*
 
 The extension requests the `bookmarks` permission so you can pick **specific** bookmark folders in Settings. Selected folders are sent to the local bridge and their titles + URLs are indexed into the same FTS5 database, showing up in search under `Bookmarks bar / <Folder>` etc. Only ticked folders are indexed, and re-running "Index selected folders" replaces the previous bookmark set. No bookmarks leave your machine.
 
-**Fetch page text:** by default only bookmark titles and URLs are searchable. Click **Fetch page text** in Settings (or run `miindex --config config.json crawl-bookmarks`) to bulk-download the bookmarked pages and index their visible body text too, so you can search article contents. It is resumable (skips already-fetched bookmarks), uses 6 parallel requests with a 12s timeout and 5 MB cap, and records failures (`http_403`, `timeout`, etc.) without deleting the bookmark. `--full` refreshes all; `--limit N` caps a run. Dead or blocked pages remain searchable by their title and URL.
+**Fetch page text:** by default only bookmark titles and URLs are searchable. Click **Fetch page text** in Settings (or run `miindex --config config.json crawl-bookmarks`) to bulk-download the bookmarked pages and index their visible body text too, so you can search article contents. It is resumable (skips already-fetched bookmarks), uses 12 parallel requests with a 12s timeout and 5 MB cap, and records failures (`http_403`, `timeout`, etc.) without deleting the bookmark. `--full` refreshes all; `--limit N` caps a run. Dead or blocked pages remain searchable by their title and URL.
+
+While fetching, Miindex also records each page's author, canonical URL and editorial outbound links in the local `web_pages` / `web_links` graph (`GET /web-graph` shows counts). That's the foundation for controlled, trust-seeded discovery from the sources you chose — never an uncontrolled crawl of the open web.
+
+**Share a bookmark folder:** export the selected folder's URLs as a plain text/JSON list from Settings and send it to a friend — they can import the same list into their own local Miindex and search the same trusted sites. No accounts, no cloud, no shared database.
+
+## Favourites & start page
+
+Click **☆ / ★** beside any result in search mode to pin that source (a YouTube channel, website domain or Instagram account). The main page then opens with **Latest from your favourites** — a responsive grid of thumbnail + summary cards showing the newest content from each pinned source, round-robined so every favourite gets airtime. Pinned sources appear as chips you can remove with `×`.
+
+The API behind it is local-only: `GET/POST/DELETE /favourites` and `GET /feed`.
 
 ## Instagram (passive capture)
 
