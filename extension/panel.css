@@ -17,7 +17,17 @@ body {
 }
 body.popup { width:460px; height:auto; max-height:680px; font-size:14px; }
 body.fullpage { min-width:0; font-size:16px; line-height:1.55; }
-body.fullpage header { padding:14px 24px; }
+body.fullpage header {
+  padding:14px 24px;
+  background:linear-gradient(100deg, rgba(255,79,163,.22), rgba(199,125,255,.18), rgba(255,175,123,.16));
+  border-image:none; border-bottom:2px solid var(--accent);
+}
+@media (max-width:800px) {
+  .bar { flex-wrap:wrap; }
+  .bar input { flex:1 1 100%; }
+  .bar button { flex:1 1 auto; }
+  .filters label { flex:1 1 130px; }
+}
 body.fullpage h1 { font-size:18px; }
 body.fullpage .bar, body.fullpage .filters, body.fullpage .toolbar { padding-left:24px; padding-right:24px; }
 body.fullpage .bar input, body.fullpage .bar select, body.fullpage .filters input,
