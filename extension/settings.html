@@ -77,6 +77,26 @@
         <button id="pl-add" type="button">Add</button>
       </div>
     </section>
+
+    <section class="card">
+      <h2>YouTube channels (<span id="filter-count">0</span>)</h2>
+      <p class="hint">YouTube channels in the search filter. <span class="badge">account</span> = full channel source; <span class="badge">discovered</span> = creator found in one of your collections. "Track" adds a channel as a full source.</p>
+      <input id="filter-search" type="search" placeholder="Filter by channel or collection…">
+      <div class="table wrap">
+        <table class="publishers">
+          <thead>
+            <tr>
+              <th class="col-show">Show</th>
+              <th class="col-name">Channel</th>
+              <th class="col-type">Type</th>
+              <th class="col-collections">Collections</th>
+              <th class="col-action">Action</th>
+            </tr>
+          </thead>
+          <tbody id="sources-list"></tbody>
+        </table>
+      </div>
+    </section>
     </div><!-- /youtube -->
 
     <div class="settings-page" data-page="websites">
@@ -102,27 +122,6 @@
         <div id="dead-list" class="rows"></div>
       </details>
     </section>
-
-    <section class="card">
-      <h2>YouTube channels (<span id="filter-count">0</span>)</h2>
-      <p class="hint">YouTube channels in the search filter. <span class="badge">account</span> = full channel source; <span class="badge">discovered</span> = creator found in one of your collections. "Track" adds a channel as a full source.</p>
-      <input id="filter-search" type="search" placeholder="Filter by channel or collection…">
-      <div class="table wrap">
-        <table class="publishers">
-          <thead>
-            <tr>
-              <th class="col-show">Show</th>
-              <th class="col-name">Channel</th>
-              <th class="col-type">Type</th>
-              <th class="col-collections">Collections</th>
-              <th class="col-action">Action</th>
-            </tr>
-          </thead>
-          <tbody id="sources-list"></tbody>
-        </table>
-      </div>
-    </section>
-
     </div><!-- /websites -->
 
     <div class="settings-page" data-page="local">
@@ -156,20 +155,6 @@
       </details>
     </section>
 
-    </div><!-- /local -->
-
-    <div class="settings-page" data-page="advanced">
-    <section class="card">
-      <h2>Theme</h2>
-      <p class="hint">Pick a palette or load your own theme JSON (same format as <code>ThemeSwatches.json</code>). Text contrast is checked automatically.</p>
-      <div class="addrow">
-        <select id="theme-select"></select>
-        <button id="import-theme" type="button">Load theme JSON…</button>
-        <input id="theme-file" type="file" accept=".json,application/json" hidden>
-      </div>
-      <div id="theme-swatches" class="row"></div>
-    </section>
-
     <section class="card">
       <h2>Notes &amp; documents</h2>
       <p class="hint">Index local <code>.md</code>, <code>.txt</code>, <code>.html</code> and <code>.pdf</code> files into full-text search (PDFs need <code>pdftotext</code>). Only the folders below are read; no whole-disk or Spotlight scan.</p>
@@ -182,6 +167,19 @@
         <button id="sync-docs" type="button">Index documents</button>
         <span id="doc-sync-msg" class="hint">Only new or changed files are indexed.</span>
       </div>
+    </section>
+    </div><!-- /local -->
+
+    <div class="settings-page" data-page="advanced">
+    <section class="card">
+      <h2>Theme</h2>
+      <p class="hint">Pick a palette or load your own theme JSON (same format as <code>ThemeSwatches.json</code>). Text contrast is checked automatically.</p>
+      <div class="addrow">
+        <select id="theme-select"></select>
+        <button id="import-theme" type="button">Load theme JSON…</button>
+        <input id="theme-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <div id="theme-swatches" class="row"></div>
     </section>
 
     <section class="card">
