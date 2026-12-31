@@ -2,24 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Miindex</title>
+  <title>Miindex clipper</title>
   <link rel="stylesheet" href="panel.css">
 </head>
-<body class="popup">
+<body class="popup clipper-popup">
   <header>
-    <img class="logo" src="icon48.png" alt=""><h1>Miindex</h1>
+    <img class="logo" src="icon48.png" alt="">
+    <h1>Miindex</h1>
     <span id="status" class="status">connecting…</span>
   </header>
-  <div class="bar">
-    <input id="q" type="search" placeholder="Exact phrase or words…" autocomplete="off">
-    <button id="fulltab" type="button" class="primary">Results tab</button>
-    <button id="settings" type="button" title="Settings">⚙</button>
+  <div class="clipper-actions">
+    <button id="clip-page" type="button" class="primary big">✂ Clip this page</button>
+    <button id="open-web" type="button" class="big">Open Miindex ↗</button>
+    <button id="settings" type="button" title="Settings">⚙ Settings</button>
   </div>
-  <div class="filters">
-    <select id="channel"><option value="">All sources</option></select>
-    <span id="count"></span>
-  </div>
-  <main id="results"></main>
-  <script src="panel.js"></script>
+  <p id="clip-msg" class="hint">Clips the current page's title, URL and visible text into your local index — no cloud, no account.</p>
+  <script src="theme.js"></script>
+  <script src="clipper.js"></script>
 </body>
 </html>

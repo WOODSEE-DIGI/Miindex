@@ -1,4 +1,4 @@
-const BASE = 'http://127.0.0.1:18765';
+const BASE = location.pathname.startsWith('/app/') ? '' : 'http://127.0.0.1:18765';
 const $ = (id) => document.getElementById(id);
 
 const statusEl = $('status');
@@ -105,7 +105,7 @@ function hitMarkup(h, i, query) {
   const url = String(h.url || '');
   const src = String(h.source_type || '');
   const isLocal = url.startsWith('file://') || src === 'local' || src === 'whisper';
-  const isLink = src === 'bookmark' || src === 'documents' || src === 'notes' || src.startsWith('capture:')
+  const isLink = src === 'bookmark' || src === 'documents' || src === 'notes' || src === 'web_clip' || src.startsWith('capture:')
     || (!isLocal && !src.startsWith('youtube') && !src.startsWith('manual') && !src.startsWith('auto'));
   return `
     <div class="hit" data-i="${i}">
@@ -292,9 +292,11 @@ function bindEvents() {
     else window.open(url, '_blank');
   });
   $('settings')?.addEventListener('click', () => {
-    const url = chrome.runtime?.getURL ? chrome.runtime.getURL('settings.html') : 'settings.html';
-    if (chrome.tabs) chrome.tabs.create({ url });
-    else window.open(url, '_blank');
+    const url = location.pathname.startsWith('/app/')
+      ? '/app/settings.html'
+      : (chrome.runtime?.getURL ? chrome.runtime.getURL('settings.html') : 'settings.html');
+    if (chrome.tabs && !location.pathname.startsWith('/app/')) chrome.tabs.create({ url });
+    else window.location.href = url;
   });
 }
 

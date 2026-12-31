@@ -1,4 +1,4 @@
-const BASE = 'http://127.0.0.1:18765';
+const BASE = location.pathname.startsWith('/app/') ? '' : 'http://127.0.0.1:18765';
 const $ = (id) => document.getElementById(id);
 
 let cfg = null;
@@ -68,6 +68,7 @@ async function load() {
     cfg = data.config;
     $('config-path').textContent = `Config file: ${data.config_path}`;
     fillForm();
+    loadThemeUI();
     loadBookmarkTrees();
     renderMcpSnippet(data.config_path, data.binary_path);
     setStatus('connected', 'ok');
@@ -560,5 +561,49 @@ $('bookmark-tree').addEventListener('change', (e) => {
 });
 
 $('index-bookmarks').addEventListener('click', () => syncSelectedBookmarks(true));
+
+function loadThemeUI() {
+  const sel = $('theme-select');
+  if (!sel || !window.MiindexTheme) return;
+  const list = MiindexTheme.listPalettes();
+  sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  const current = document.documentElement.dataset.theme || 'tequila-sunrise';
+  if (list.some(p => p.id === current)) sel.value = current;
+  renderThemeSwatches();
+}
+
+function renderThemeSwatches() {
+  const host = $('theme-swatches');
+  if (!host || !window.MiindexTheme) return;
+  const id = $('theme-select').value;
+  const p = MiindexTheme.findPalette(id);
+  host.innerHTML = (p.swatches || []).slice(0, 8).map(s => {
+    const hex = String(s.hex || '').replace('#', '').slice(0, 6);
+    return `<span class="swatch" title="${esc(s.name)} #${esc(hex)}" style="background:#${esc(hex)}"></span>`;
+  }).join('');
+}
+
+$('theme-select')?.addEventListener('change', (e) => {
+  MiindexTheme.apply(MiindexTheme.findPalette(e.target.value));
+  renderThemeSwatches();
+});
+$('import-theme')?.addEventListener('click', () => $('theme-file').click());
+$('theme-file')?.addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const palettes = Array.isArray(data) ? data : [data];
+    const valid = palettes.find(p => p && p.swatches && Array.isArray(p.swatches));
+    if (!valid) throw new Error('No palette with swatches found in JSON');
+    valid.id = valid.id || 'custom-' + Date.now();
+    valid.name = valid.name || f.name.replace(/\.json$/i, '');
+    MiindexTheme.apply(valid);
+    loadThemeUI();
+    $('theme-select').value = valid.id;
+    setStatus(`theme "${valid.name}" loaded`, 'ok');
+  } catch (err) { setStatus(err.message, 'err'); }
+  e.target.value = '';
+});
 
 load();

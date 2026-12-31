@@ -120,6 +120,12 @@ fn default_platforms() -> Vec<PlatformAccount> {
             auth: "browser_bookmarks".into(),
         },
         PlatformAccount {
+            id: "web_clips".into(),
+            label: "Web clips".into(),
+            enabled: true,
+            auth: "active_tab".into(),
+        },
+        PlatformAccount {
             id: "documents".into(),
             label: "Notes & documents".into(),
             enabled: true,

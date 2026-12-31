@@ -104,6 +104,10 @@ enum SourceAction {
     Disable { channel_id: String },
 }
 
+#[derive(rust_embed::RustEmbed)]
+#[folder = "extension/"]
+struct WebAssets;
+
 #[derive(Clone)]
 struct AppState {
     cfg: Arc<std::sync::RwLock<config::Config>>,
@@ -501,7 +505,10 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
             let s = origin.to_str().unwrap_or("");
             let is_extension = s.starts_with("chrome-extension://")
                 || s.starts_with("moz-extension://")
-                || s.starts_with("safari-extension://");
+                || s.starts_with("safari-extension://")
+                || s.starts_with("http://miindex.local:")
+                || s.starts_with("http://localhost:")
+                || s.starts_with("http://127.0.0.1:");
             let is_capture_page = path.starts_with("/capture")
                 && (s == "https://www.instagram.com" || s == "https://instagram.com"
                     || s == "http://www.instagram.com" || s == "http://instagram.com");
@@ -511,6 +518,8 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .allow_headers(Any);
 
     let app = Router::new()
+        .route("/", get(|| async { axum::response::Redirect::temporary("/app/results.html") }))
+        .route("/app/{*path}", get(api_web_asset))
         .route("/health", get(|| async { Json(serde_json::json!({"ok": true})) }))
         .route("/stats", get(api_stats))
         .route("/channels", get(api_channels))
@@ -532,6 +541,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/capture", post(api_capture))
         .route("/capture/ping", post(api_capture_ping))
         .route("/capture/thumbs", post(api_capture_thumbs))
+        .route("/clip", post(api_clip_page))
         .route("/capture/diag", get(api_capture_diag))
         .route("/dead", get(api_dead_list).post(api_dead_mark).delete(api_dead_restore))
         .layer(cors)
@@ -539,6 +549,23 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
 
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+async fn api_web_asset(axum::extract::Path(path): axum::extract::Path<String>) -> axum::response::Response {
+    use axum::http::header;
+    use axum::response::IntoResponse;
+    let clean = path.trim_start_matches('/');
+    let key = if clean.is_empty() { "results.html".to_string() } else { clean.to_string() };
+    match WebAssets::get(&key) {
+        Some(asset) => {
+            let mime = mime_guess::from_path(&key).first_or_octet_stream();
+            (
+                [(header::CONTENT_TYPE, mime.as_ref())],
+                asset.data.into_owned(),
+            ).into_response()
+        }
+        None => axum::http::StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn api_stats(State(state): State<AppState>) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<ApiError>)> {
@@ -608,6 +635,10 @@ async fn api_filters(State(state): State<AppState>) -> ApiResult<serde_json::Val
         FilterOption {
             id: "platform:documents".into(), label: "Notes & documents".into(),
             count: count("SELECT COUNT(*) FROM videos WHERE channel_id = 'documents'"),
+        },
+        FilterOption {
+            id: "platform:web_clips".into(), label: "Web clips".into(),
+            count: count("SELECT COUNT(*) FROM videos WHERE channel_id = 'web_clips'"),
         },
     ];
     let mut coll_stmt = conn.prepare(
@@ -1052,6 +1083,10 @@ async fn api_platforms(State(state): State<AppState>) -> Json<serde_json::Value>
                 let n = count("SELECT COUNT(*) FROM videos WHERE channel_id = 'documents'");
                 (true, format!("{} indexed · {} folder(s)", n, cfg.doc_dirs.len()))
             }
+            "web_clips" => {
+                let n = count("SELECT COUNT(*) FROM videos WHERE channel_id = 'web_clips'");
+                (true, format!("{} clipped", n))
+            }
             _ => (false, "unknown platform".into()),
         };
         serde_json::json!({
@@ -1285,6 +1320,60 @@ async fn api_bookmarks_crawl_status(State(state): State<AppState>) -> Json<serde
         "last_error": s.last_error,
         "stats": stats,
     }))
+}
+
+#[derive(Deserialize)]
+struct ClipPage {
+    url: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+/// Web-clipper endpoint: index the current page's visible text from the browser.
+async fn api_clip_page(
+    State(state): State<AppState>,
+    Json(body): Json<ClipPage>,
+) -> ApiResult<serde_json::Value> {
+    if !body.url.starts_with("http://") && !body.url.starts_with("https://") {
+        return Err(bad_request("invalid page URL"));
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    use std::hash::{Hash, Hasher};
+    body.url.hash(&mut hasher);
+    let id = format!("clip-{:016x}", hasher.finish());
+    let domain = body.url.split('/').nth(2).unwrap_or("web").to_string();
+    let title = body.title.unwrap_or_else(|| domain.clone());
+    let text = body.text.unwrap_or_default()
+        .split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chunks = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() && chunks.len() < 200 {
+        let end = (i + 1800).min(chars.len());
+        chunks.push(format!("{} {}", title, chars[i..end].iter().collect::<String>()));
+        i = end;
+    }
+    let segments: Vec<db::Segment> = chunks.into_iter().enumerate().map(|(n, c)| db::Segment {
+        start_sec: n as f64, end_sec: (n + 1) as f64, text: c,
+    }).collect();
+    let video = db::Video {
+        video_id: id.clone(),
+        channel_id: "web_clips".into(),
+        channel_label: format!("Web clips / {}", domain),
+        title,
+        description: body.url.clone(),
+        tags: String::new(),
+        upload_date: None,
+        duration: 0,
+        url: body.url,
+        transcript_source: Some("web_clip".into()),
+        synced_at: String::new(),
+    };
+    let mut conn = db::open(&state.db_path).map_err(internal)?;
+    db::upsert_video(&mut conn, &video, &segments).map_err(internal)?;
+    Ok(Json(serde_json::json!({"ok": true, "id": id, "segments": segments.len()})))
 }
 
 #[cfg(test)]

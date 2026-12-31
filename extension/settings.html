@@ -7,7 +7,7 @@
 </head>
 <body class="fullpage settings">
   <header>
-    <img class="logo" src="icon48.png" alt=""><h1>Miindex — Settings</h1>
+    <img class="logo" src="icon48.png" alt=""><a class="backlink" href="results.html">← Search</a><h1>Miindex — Settings</h1>
     <span id="status" class="status">connecting…</span>
   </header>
 
@@ -121,6 +121,17 @@
     </section>
 
     <section class="card">
+      <h2>Theme</h2>
+      <p class="hint">Pick a palette or load your own theme JSON (same format as <code>ThemeSwatches.json</code>). Text contrast is checked automatically.</p>
+      <div class="addrow">
+        <select id="theme-select"></select>
+        <button id="import-theme" type="button">Load theme JSON…</button>
+        <input id="theme-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <div id="theme-swatches" class="row"></div>
+    </section>
+
+    <section class="card">
       <h2>Notes &amp; documents</h2>
       <p class="hint">Index local <code>.md</code>, <code>.txt</code>, <code>.html</code> and <code>.pdf</code> files into full-text search (PDFs need <code>pdftotext</code>). Only the folders below are read; no whole-disk or Spotlight scan.</p>
       <label>Folders (one per line)
@@ -169,6 +180,7 @@
     </div>
   </main>
 
+  <script src="theme.js"></script>
   <script src="bookmark_import.js"></script>
   <script src="settings.js"></script>
 </body>

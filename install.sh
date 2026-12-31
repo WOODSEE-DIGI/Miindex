@@ -82,6 +82,11 @@ main() {
     need ffmpeg || warn "ffmpeg missing — install via your package manager"
   fi
 
+  # Optional: map miindex.local -> 127.0.0.1 for the browser-based web UI.
+  if [ -f "$stage/scripts/setup-hostname.sh" ]; then
+    bash "$stage/scripts/setup-hostname.sh" || warn "could not set up miindex.local hostname (use http://localhost:18765 instead)"
+  fi
+
   mkdir -p "$CONFIG_DIR"
   if [ ! -f "$CONFIG" ]; then
     cp "$stage/config.example.json" "$CONFIG"

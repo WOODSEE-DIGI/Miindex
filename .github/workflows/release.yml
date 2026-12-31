@@ -41,6 +41,8 @@ jobs:
           mkdir -p "$STAGE/extension"
           cp "target/${{ matrix.target }}/release/miindex" "$STAGE/"
           cp -R extension/. "$STAGE/extension/"
+          mkdir -p "$STAGE/scripts"
+          cp scripts/*.sh "$STAGE/scripts/"
           cp Cargo.toml README.md LICENSE.md config.example.json "$STAGE/"
           tar czf "$STAGE.tar.gz" "$STAGE"
           echo "ASSET=$STAGE.tar.gz" >> "$GITHUB_ENV"

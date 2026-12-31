@@ -53,9 +53,9 @@ irm https://raw.githubusercontent.com/WOODSEE-DIGI/Miindex/main/install.ps1 | ie
 The installer downloads the right prebuilt binary and extension into `~/.local/share/miindex` (Windows: `%LOCALAPPDATA%\Miindex`), checks `yt-dlp`/`ffmpeg`, and writes a starter `config.json` in your OS config dir if none exists. Then:
 
 1. Start the bridge: `~/.local/share/miindex/miindex --config ~/.config/miindex/config.json serve`
-2. Open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/miindex/extension`
-3. Click the Miindex toolbar icon → **⚙ Settings** → paste account/collection URLs → **Save** → **Run sync now**
-4. In **Browser bookmarks**, tick only the bookmark folders you want searchable, then click **Index selected folders**. Re-click after you add or change bookmarks to refresh.
+2. Open the **main web UI** in any browser (Chrome, Firefox, Safari, Edge): `http://miindex.local:18765` (or `http://localhost:18765`). The installer adds `127.0.0.1 miindex.local` to `/etc/hosts` when it has permission; otherwise add that line manually.
+3. Load the **secondary browser extension** (for one-click page clipping): `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/miindex/extension`. Its popup offers **✂ Clip this page** (indexes the active page's visible text into Miindex) and **Open Miindex ↗**.
+4. In the web UI → **⚙ Settings**, paste account/collection URLs, tick bookmark folders, add notes/local folders, pick a theme, and run syncs.
 
 Set `MIINDEX_REPO=your-org/Miindex` to install from a fork. To build from source instead, see below.
 
@@ -234,6 +234,14 @@ The Settings UI talks to the localhost bridge (`/config`, `/resolve`, `/sync`, `
 - Click a timestamp (`04:00`) or **Watch at MM:SS** to jump to that moment.
 
 The extension talks only to `http://127.0.0.1:18765`. The bridge has an explicit extension-origin CORS allowlist, so ordinary web pages cannot read your local index. If you change `port` in `config.json`, update `const BASE` in `extension/panel.js` to match.
+
+## Themes
+
+Miindex ships with a **Tequila Sunrise** default (plum, magenta, lavender, coral and amber) plus all 20 palettes from `extension/themes/ThemeSwatches.json` (copied from the canonical Apex Flow swatch catalogue). Settings → **Theme** lets you switch palettes or load your own theme JSON in the same format; text contrast is checked automatically.
+
+## Web clipper (extension popup)
+
+The browser extension is a lightweight secondary UI: click **✂ Clip this page** to index the current page's title, URL and visible text into the local DB under `Web clips / <domain>`. It uses the `activeTab` permission (temporary access only when you click) — no broad browsing-history permission, no cloud.
 
 ## Browser bookmarks (selected folders only)
 
