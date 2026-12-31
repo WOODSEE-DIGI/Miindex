@@ -169,6 +169,17 @@ body.settings main > * { max-width:960px; width:100%; margin-left:auto; margin-r
 .hint code, .warning code { background:var(--bg); padding:1px 4px; border-radius:3px; }
 pre#whisper-prompt { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px 12px; white-space:pre-wrap; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color:#cbd5e1; }
 .badge { font-size:10px; padding:1px 6px; border-radius:4px; background:#262b34; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+.dropzone { border:2px dashed var(--line); border-radius:8px; padding:12px 14px; text-align:center; font-size:12px; color:var(--muted); margin:8px 0; transition:border-color .15s, background .15s; }
+.dropzone.dragover { border-color:var(--accent); background:rgba(255,126,182,.12); color:var(--fg); }
+.dropzone button { background:none; border:0; color:var(--accent); font:inherit; font-weight:600; text-decoration:underline; cursor:pointer; padding:0; }
+.confirm-box { position:fixed; inset:0; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; z-index:9999; padding:20px; }
+.confirm-card { background:var(--panel); border:1px solid var(--accent); border-radius:12px; max-width:520px; width:100%; padding:20px 22px; box-shadow:0 12px 40px rgba(0,0,0,.5); }
+.confirm-card h3 { margin:0 0 10px; font-size:17px; color:var(--accent); }
+.confirm-card p { font-size:13px; color:var(--fg); line-height:1.6; }
+.confirm-card ul { margin:8px 0 14px; padding-left:18px; font-size:12px; color:var(--muted); }
+.confirm-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+.confirm-actions button { padding:8px 16px; border-radius:7px; border:1px solid var(--line); background:#262b34; color:var(--fg); cursor:pointer; font:inherit; font-size:13px; }
+.confirm-actions button.primary { border-color:var(--accent); color:var(--accent); font-weight:600; }
 .swatch { display:inline-block; width:24px; height:24px; border-radius:6px; border:1px solid rgba(255,255,255,.25); }
 #theme-select { flex:1 1 240px; }
 .pill { display:inline-block; font-size:10px; padding:2px 7px; margin:1px 3px 1px 0; border-radius:10px; background:#262b34; border:1px solid var(--line); color:#cbd5e1; white-space:nowrap; }

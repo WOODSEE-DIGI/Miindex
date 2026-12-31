@@ -73,15 +73,15 @@
     </section>
 
     <section class="card">
-      <h2>Indexed publishers (<span id="filter-count">0</span>)</h2>
-      <p class="hint">Exact list shown in the search dropdown. <span class="badge">account</span> = tracked account; <span class="badge">discovered</span> = found via a collection. "Track" promotes a discovered publisher to a tracked account so its full output is crawled.</p>
-      <input id="filter-search" type="search" placeholder="Filter by publisher or collection…">
+      <h2>YouTube channels (<span id="filter-count">0</span>)</h2>
+      <p class="hint">YouTube channels in the search filter. <span class="badge">account</span> = full channel source; <span class="badge">discovered</span> = creator found in one of your collections. "Track" adds a channel as a full source.</p>
+      <input id="filter-search" type="search" placeholder="Filter by channel or collection…">
       <div class="table wrap">
         <table class="publishers">
           <thead>
             <tr>
               <th class="col-show">Show</th>
-              <th class="col-name">Publisher</th>
+              <th class="col-name">Channel</th>
               <th class="col-type">Type</th>
               <th class="col-collections">Collections</th>
               <th class="col-action">Action</th>
@@ -96,6 +96,8 @@
       <h2>Local archive</h2>
       <p class="hint">Audio/video files in the folders below are transcribed on-device with whisper.cpp and indexed into search. Add an optional <code>&lt;name&gt;.meta.json</code> beside a file for provenance. This does not scan your whole disk or Spotlight metadata — only the folders you list.</p>
       <p class="hint">A valid Whisper model file is required; an invalid model path will skip local transcription.</p>
+      <div id="lf-drop" class="dropzone">Drop a folder here to add local media (or <button type="button" data-pick-dir="lf">choose folder</button>)</div>
+      <input id="lf-picker" type="file" webkitdirectory directory multiple hidden>
       <label>Folders (one per line)
         <textarea id="lf-dirs" rows="2" placeholder="../Archive Clips"></textarea>
       </label>
@@ -134,6 +136,8 @@
     <section class="card">
       <h2>Notes &amp; documents</h2>
       <p class="hint">Index local <code>.md</code>, <code>.txt</code>, <code>.html</code> and <code>.pdf</code> files into full-text search (PDFs need <code>pdftotext</code>). Only the folders below are read; no whole-disk or Spotlight scan.</p>
+      <div id="doc-drop" class="dropzone">Drop a folder here to add notes/documents (or <button type="button" data-pick-dir="doc">choose folder</button>)</div>
+      <input id="doc-picker" type="file" webkitdirectory directory multiple hidden>
       <label>Folders (one per line)
         <textarea id="doc-dirs" rows="2" placeholder="/path/to/notes"></textarea>
       </label>

@@ -621,4 +621,89 @@ $('theme-file')?.addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+// Folder drag-and-drop + confirmation before indexing.
+function showConfirm(title, message, folders, inputId, startAction) {
+  const overlay = document.createElement('div');
+  overlay.className = 'confirm-box';
+  overlay.innerHTML = `
+    <div class="confirm-card">
+      <h3>${esc(title)}</h3>
+      <p>${esc(message)}</p>
+      <ul>${folders.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+      <label class="hint">Path to index (browsers hide absolute paths on drop — verify or edit):</label>
+      <input id="confirm-path" type="text" value="${esc(folders[0] || '')}" style="width:100%;margin-top:6px">
+      <div class="confirm-actions">
+        <button type="button" id="confirm-cancel">Cancel</button>
+        <button type="button" id="confirm-ok" class="primary">Confirm &amp; index</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.querySelector('#confirm-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  overlay.querySelector('#confirm-ok').addEventListener('click', async () => {
+    const path = overlay.querySelector('#confirm-path').value.trim();
+    close();
+    if (!path) return;
+    const ta = $(inputId);
+    const existing = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
+    if (!existing.includes(path)) existing.push(path);
+    ta.value = existing.join('\n');
+    $('save').click();
+    await startAction();
+  });
+}
+
+async function entriesFromDrop(e) {
+  e.preventDefault();
+  const out = [];
+  const items = e.dataTransfer?.items || [];
+  for (const item of items) {
+    if (item.kind !== 'file') continue;
+    const handle = item.getAsFileSystemHandle ? await item.getAsFileSystemHandle() : null;
+    if (handle && handle.getSystemPath) {
+      try { out.push(await handle.getSystemPath()); continue; } catch (_) {}
+    }
+    const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+    if (entry) out.push(entry.fullPath || entry.name || 'Dropped folder');
+  }
+  return out;
+}
+
+function setupDropZone(zoneId, pickerId, inputId, title, description, actionEndpoint, statusId) {
+  const zone = $(zoneId);
+  const picker = $(pickerId);
+  if (!zone || !picker) return;
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', async (e) => {
+    zone.classList.remove('dragover');
+    const folders = await entriesFromDrop(e);
+    if (!folders.length) return;
+    showConfirm(title, description, folders, inputId, async () => {
+      await api(actionEndpoint, { method: 'POST' });
+      if ($(statusId)) $(statusId).textContent = 'Indexing started…';
+    });
+  });
+  zone.querySelector('[data-pick-dir]')?.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const names = Array.from(picker.files || []).map(f => f.webkitRelativePath.split('/')[0]).filter(Boolean);
+    const unique = [...new Set(names)];
+    if (!unique.length) return;
+    showConfirm(title, description, unique, inputId, async () => {
+      await api(actionEndpoint, { method: 'POST' });
+      if ($(statusId)) $(statusId).textContent = 'Indexing started…';
+    });
+    picker.value = '';
+  });
+}
+
+setupDropZone('lf-drop', 'lf-picker', 'lf-dirs', 'Index local media folder?',
+  'Whisper.cpp will transcribe audio/video files in this folder and add their transcripts to your local search index. This can take time for large folders.',
+  '/sync/local', 'local-sync-msg');
+
+setupDropZone('doc-drop', 'doc-picker', 'doc-dirs', 'Index notes & documents folder?',
+  'Markdown, text, HTML and PDF files in this folder will be indexed into full-text search.',
+  '/sync/docs', 'doc-sync-msg');
+
 load();

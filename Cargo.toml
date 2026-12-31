@@ -1,6 +1,6 @@
 [package]
 name = "miindex"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 description = "Local YouTube playlist/channel transcript search, archival clip exporter and MV3 browser extension"
 license = "PolyForm-Noncommercial-1.0.0"
