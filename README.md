@@ -1,4 +1,13 @@
-# Miindex — your own local, customisable Google
+<p align="center">
+  <img src="extension/icon.png" alt="Miindex" width="120" height="120">
+</p>
+
+<h1 align="center">Miindex — your own local, customisable Google</h1>
+
+<p align="center">
+  <img src="extension/icon16.png" alt="" width="16" height="16">
+  Local · Private · Offline-first · No account · No telemetry
+</p>
 
 > Licensed under **PolyForm Noncommercial 1.0.0** (see `LICENSE.md`). Personal, research and commentary use only — no commercial resale or paid service.
 
