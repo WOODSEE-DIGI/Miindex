@@ -118,16 +118,30 @@ Whisper model RAM footprints (CPU AVX2 on x86, Apple Silicon Core ML on M/A-seri
 
 Supported OS: macOS (arm64 / x86_64), Windows 10+ (x86_64), Linux x86_64. Main web UI works in Chrome, Firefox, Safari and Edge; the optional MV3 clipper extension is Chromium-family. On macOS/Linux the installer sets up a login auto-start service (launchd / systemd user); on Windows `install.ps1` prints the background-start command.
 
-### Apple Silicon Macs (verified from [Apple Tech Specs](https://www.apple.com/mac-mini/specs/) & [MacBook Neo specs](https://www.apple.com/macbook-neo/specs/))
+### Apple Silicon Macs
+
+All Apple Silicon Macs (M1 through M6, A18 Pro) run the `aarch64-apple-darwin` build. **RAM is the deciding factor for local Whisper transcription, not chip generation** — so even an original M1 works well if it has enough unified memory.
+
+**Mac mini (the ideal always-on local search box)** — memory configs verified from [Wikipedia's Mac mini spec tables](https://en.wikipedia.org/wiki/Mac_mini), [Apple Tech Specs](https://www.apple.com/mac-mini/specs/):
+
+| Model | Unified memory | Miindex fit |
+|---|---|---|
+| **M1 (2020)** | 8 GB (configurable to 16 GB) | 8 GB: core Miindex + `tiny.en`/`base.en` Whisper. **16 GB config: `medium.en` / `large-v3` viable** — an M1 with 16 GB is still a perfectly good always-on Miindex server |
+| **M2 (2023)** | 8 GB (configurable to 16 / 24 GB) | Same as M1; 16/24 GB config handles `medium.en` / `large-v3` |
+| **M2 Pro (2023)** | 16 GB (configurable to 32 GB) | 16 GB hits the recommended minimum; 32 GB comfortable for `large-v3` + large index |
+| **M4 (2024)** | 16 GB (configurable to 24 GB; 32 GB until May 2026) | Great compact always-on server; `medium.en` on base, `large-v3` with 24/32 GB |
+| **M4 Pro (2024)** | 24 GB (configurable to 48 GB; 64 GB until May 2026) | Excellent for heavy local transcription + big FTS5 index |
+| **M6 (2026)** | 16 GB (configurable to 24 / 32 GB), 153–170 GB/s, 2.5Gb Ethernet, 3× Thunderbolt 4 | 16 GB base hits the recommended minimum; 24/32 GB comfortable for `large-v3` |
+| **M5 Pro (2026)** | 24 GB (configurable to 48 / 64 GB), 307 GB/s, Thunderbolt 5 | Best small-footprint server for heavy transcription |
+
+**Other Apple Silicon machines:**
 
 | Machine | Config | Miindex fit |
 |---|---|---|
-| **Mac mini (M6)** | 16 GB unified (configurable to 24/32 GB), 153–170 GB/s, 2.5Gb Ethernet, 3× Thunderbolt 4 | **Great always-on local search server.** 16 GB base hits the recommended minimum — `medium.en` works, `large-v3` is tight; 24/32 GB is comfortable for `large-v3` |
-| **Mac mini (M5 Pro)** | 24 GB unified (configurable to 48/64 GB), 307 GB/s, Thunderbolt 5 | **Best small-footprint server for heavy transcription** — `large-v3` runs comfortably with headroom for a large FTS5 index |
-| **MacBook Neo** | A18 Pro, 8 GB unified, 60 GB/s, 256/512 GB SSD | **Full Miindex works** (web/YouTube/bookmarks/docs, favourites, clip export). Use `tiny.en`/`base.en` (or `small.en`) for local transcription; `large-v3` is too large for 8 GB |
+| **MacBook Neo** | A18 Pro, 8 GB unified, 60 GB/s, 256/512 GB SSD ([Apple specs](https://www.apple.com/macbook-neo/specs/)) | **Full Miindex works** (web/YouTube/bookmarks/docs, favourites, clip export). Use `tiny.en`/`base.en` (or `small.en`) for local transcription; `large-v3` is too large for 8 GB |
 | **M1 Max 64 GB / M1 Ultra 128 GB** | Apple Silicon, high unified memory | Run `large-v3` with large headroom and instant FTS5 via page cache |
 
-For any Apple Silicon Mac with **16 GB or more**, `medium.en` or `large-v3` is a realistic local-transcription setup. On 8 GB machines, stick to `tiny.en`/`base.en` (or `small.en`) and keep `large-v3` off.
+**Rule of thumb:** **8 GB** = full Miindex + `tiny.en`/`base.en` (or `small.en`); **16 GB or more** = the recommended minimum for `medium.en` / `large-v3`. Chip generation affects transcription *speed*, not whether it works.
 
 ### One-prompt setup with your own AI agent
 
