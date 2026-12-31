@@ -92,6 +92,23 @@ enum Command {
     Serve,
     /// Start a local MCP server over stdio for your AI assistant.
     Mcp,
+    /// Open the Miindex web UI in your default browser.
+    Open,
+    /// Install or remove the auto-start user service for the local bridge.
+    Service {
+        #[command(subcommand)]
+        action: ServiceAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ServiceAction {
+    /// Auto-start the bridge on login (launchd on macOS, systemd user on Linux).
+    Install,
+    /// Remove the auto-start service.
+    Uninstall,
+    /// Show service status and the web UI URL.
+    Status,
 }
 
 #[derive(Subcommand)]
@@ -241,6 +258,8 @@ async fn main() -> Result<()> {
         }
         Command::Serve => serve(cfg, cfg_path).await?,
         Command::Mcp => mcp::serve_stdio(cfg_path)?,
+        Command::Open => open_web_ui(cfg.port)?,
+        Command::Service { action } => service_command(&cfg_path, cfg.port, action)?,
     }
     Ok(())
 }
@@ -1039,6 +1058,96 @@ async fn api_set_source(
         return Err(bad_request("unknown channel source"));
     }
     Ok(Json(serde_json::json!({"ok": true})))
+}
+
+fn open_web_ui(port: u16) -> Result<()> {
+    let url = format!("http://miindex.local:{}/", port);
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(&url).status();
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("cmd").args(["/C", "start", "", &url]).status();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let status = std::process::Command::new("xdg-open").arg(&url).status();
+    match status {
+        Ok(s) if s.success() => println!("Opened {}", url),
+        _ => println!("Open {} in your browser", url),
+    }
+    Ok(())
+}
+
+fn service_command(cfg_path: &PathBuf, port: u16, action: ServiceAction) -> Result<()> {
+    let exe = std::env::current_exe()?.to_string_lossy().to_string();
+    let cfg = cfg_path.canonicalize().unwrap_or_else(|_| cfg_path.clone()).to_string_lossy().to_string();
+    let url = format!("http://miindex.local:{}/", port);
+
+    #[cfg(target_os = "macos")]
+    {
+        let label = "com.woodseedigi.miindex";
+        let plist_dir = dirs::home_dir().context("no home dir")?.join("Library/LaunchAgents");
+        let plist = plist_dir.join(format!("{}.plist", label));
+        match action {
+            ServiceAction::Install => {
+                std::fs::create_dir_all(&plist_dir)?;
+                let xml = format!(r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{label}</string>
+  <key>ProgramArguments</key><array><string>{exe}</string><string>--config</string><string>{cfg}</string><string>serve</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>{home}/.local/share/miindex/bridge.log</string>
+  <key>StandardErrorPath</key><string>{home}/.local/share/miindex/bridge.err.log</string>
+</dict></plist>"#, label = label, exe = exe, cfg = cfg,
+   home = dirs::home_dir().unwrap_or_default().display());
+                std::fs::write(&plist, xml)?;
+                let _ = std::process::Command::new("launchctl").args(["unload", &plist.to_string_lossy()]).status();
+                let _ = std::process::Command::new("launchctl").args(["load", &plist.to_string_lossy()]).status();
+                println!("Installed auto-start service at {}\nBridge starting at {}", plist.display(), url);
+            }
+            ServiceAction::Uninstall => {
+                let _ = std::process::Command::new("launchctl").args(["unload", &plist.to_string_lossy()]).status();
+                if plist.exists() { std::fs::remove_file(&plist)?; }
+                println!("Removed auto-start service");
+            }
+            ServiceAction::Status => {
+                let out = std::process::Command::new("launchctl").args(["list", label]).output();
+                println!("Service {}: {}", label, match out { Ok(o) if o.status.success() => "loaded", _ => "not loaded" });
+                println!("Web UI: {}", url);
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let unit_dir = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".config")).join("systemd/user");
+        let unit = unit_dir.join("miindex.service");
+        match action {
+            ServiceAction::Install => {
+                std::fs::create_dir_all(&unit_dir)?;
+                let text = format!("[Unit]\nDescription=Miindex local bridge\nAfter=network.target\n\n[Service]\nExecStart={exe} --config {cfg} serve\nRestart=always\n\n[Install]\nWantedBy=default.target\n", exe = exe, cfg = cfg);
+                std::fs::write(&unit, text)?;
+                let _ = std::process::Command::new("systemctl").args(["--user", "daemon-reload"]).status();
+                let _ = std::process::Command::new("systemctl").args(["--user", "enable", "--now", "miindex.service"]).status();
+                println!("Installed auto-start service at {}\nBridge starting at {}", unit.display(), url);
+            }
+            ServiceAction::Uninstall => {
+                let _ = std::process::Command::new("systemctl").args(["--user", "disable", "--now", "miindex.service"]).status();
+                if unit.exists() { std::fs::remove_file(&unit)?; }
+                println!("Removed auto-start service");
+            }
+            ServiceAction::Status => {
+                let out = std::process::Command::new("systemctl").args(["--user", "is-active", "miindex.service"]).output();
+                println!("Service: {}", String::from_utf8_lossy(&out.stdout).trim());
+                println!("Web UI: {}", url);
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        println!("Windows service auto-start is not configured; run `{} --config {} serve` on startup.\nWeb UI: {}", exe, cfg, url);
+    }
+    Ok(())
 }
 
 fn tool_ok(name: &str) -> bool {

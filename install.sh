@@ -82,35 +82,43 @@ main() {
     need ffmpeg || warn "ffmpeg missing — install via your package manager"
   fi
 
-  # Optional: map miindex.local -> 127.0.0.1 for the browser-based web UI.
-  if [ -f "$stage/scripts/setup-hostname.sh" ]; then
-    bash "$stage/scripts/setup-hostname.sh" || warn "could not set up miindex.local hostname (use http://localhost:18765 instead)"
-  fi
-
   mkdir -p "$CONFIG_DIR"
   if [ ! -f "$CONFIG" ]; then
     cp "$stage/config.example.json" "$CONFIG"
     say "Created starter config at $CONFIG"
-    say "Edit it to add your channels and playlists — or use the extension's ⚙ Settings page."
   else
     say "Existing config kept at $CONFIG (not overwritten)"
   fi
 
+  # Install auto-start service so the bridge is always available on login.
+  say "Installing auto-start service"
+  "$INSTALL_DIR/miindex" --config "$CONFIG" service install || warn "could not install auto-start service; start manually with: $INSTALL_DIR/miindex --config $CONFIG serve"
+
+  # Fallback hostname mapping if mDNS is blocked on this network.
+  if [ -f "$stage/scripts/setup-hostname.sh" ]; then
+    bash "$stage/scripts/setup-hostname.sh" || true
+  fi
+
+  # Open the main web UI in the default browser.
+  "$INSTALL_DIR/miindex" --config "$CONFIG" open || true
+
   cat <<EOF
 
-Setup complete.
+Miindex is installed and starting.
 
-1. Start the local bridge:
-   "$INSTALL_DIR/miindex" --config "$CONFIG" serve
+Main web UI (any browser — Chrome, Firefox, Safari, Edge):
+   http://miindex.local:18765
+   (mDNS resolves it automatically; fallback: http://localhost:18765)
 
-2. Load the browser extension:
+Optional browser extension (one-click web clipper):
    - Open chrome://extensions (or edge://extensions / Brave equivalent)
-   - Enable Developer mode
-   - Click Load unpacked -> select:
+   - Enable Developer mode -> Load unpacked -> select:
      $INSTALL_DIR/extension
 
-3. Click the Miindex toolbar icon and press ⚙ Settings to add channels /
-   playlists by URL, then "Run sync now".
+Useful commands:
+   "$INSTALL_DIR/miindex" open                    # open the web UI
+   "$INSTALL_DIR/miindex" --config "$CONFIG" service status
+   "$INSTALL_DIR/miindex" --config "$CONFIG" serve   # run in foreground instead
 
 Everything runs locally on 127.0.0.1. No account, API key, or telemetry.
 EOF

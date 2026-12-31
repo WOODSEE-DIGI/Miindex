@@ -46,17 +46,22 @@ try {
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+& "$InstallDir\miindex.exe" --config "$config" open | Out-Null
+
 Write-Host @"
 
-Setup complete.
+Miindex is installed.
 
-1. Start the local bridge:
-   & "$InstallDir\miindex.exe" --config "$config" serve
+Main web UI (any browser — Chrome, Firefox, Edge):
+   http://miindex.local:18765
+   (fallback: http://localhost:18765)
 
-2. Load the browser extension:
+Start the bridge in the background:
+   Start-Process -WindowStyle Hidden "$InstallDir\miindex.exe" -ArgumentList "--config", "$config", "serve"
+
+Optional browser extension (one-click web clipper):
    - Open chrome://extensions -> Developer mode -> Load unpacked
    - Select: $InstallDir\extension
 
-3. Click the Miindex toolbar icon and press ⚙ Settings to add channels /
-   playlists by URL, then "Run sync now".
+Everything runs locally on 127.0.0.1. No account, API key, or telemetry.
 "@

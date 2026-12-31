@@ -50,12 +50,13 @@ curl -fsSL https://raw.githubusercontent.com/WOODSEE-DIGI/Miindex/main/install.s
 irm https://raw.githubusercontent.com/WOODSEE-DIGI/Miindex/main/install.ps1 | iex
 ```
 
-The installer downloads the right prebuilt binary and extension into `~/.local/share/miindex` (Windows: `%LOCALAPPDATA%\Miindex`), checks `yt-dlp`/`ffmpeg`, and writes a starter `config.json` in your OS config dir if none exists. Then:
+The installer downloads the right prebuilt binary and extension into `~/.local/share/miindex` (Windows: `%LOCALAPPDATA%\Miindex`), checks `yt-dlp`/`ffmpeg`, writes a starter `config.json` in your OS config dir if none exists, installs a **login auto-start service** (launchd on macOS, systemd user on Linux), and opens the web UI for you. Then:
 
-1. Start the bridge: `~/.local/share/miindex/miindex --config ~/.config/miindex/config.json serve`
-2. Open the **main web UI** in any browser (Chrome, Firefox, Safari, Edge): `http://miindex.local:18765` (or `http://localhost:18765`). The installer adds `127.0.0.1 miindex.local` to `/etc/hosts` when it has permission; otherwise add that line manually.
-3. Load the **secondary browser extension** (for one-click page clipping): `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/miindex/extension`. Its popup offers **✂ Clip this page** (indexes the active page's visible text into Miindex) and **Open Miindex ↗**.
-4. In the web UI → **⚙ Settings**, paste account/collection URLs, tick bookmark folders, add notes/local folders, pick a theme, and run syncs.
+1. Use the **main web UI** in any browser (Chrome, Firefox, Safari, Edge): `http://miindex.local:18765` (or `http://localhost:18765`). `miindex.local` resolves automatically via mDNS/Bonjour — no `/etc/hosts` edit or sudo needed.
+2. Load the **secondary browser extension** (for one-click page clipping): `chrome://extensions` → **Developer mode** → **Load unpacked** → select `~/.local/share/miindex/extension`. Its popup offers **✂ Clip this page** and **Open Miindex ↗**.
+3. In the web UI → **⚙ Settings**, paste account/collection URLs, tick bookmark folders, drag-and-drop local folders, pick a theme, and run syncs.
+
+Handy commands: `miindex open` (open web UI), `miindex --config <path> service status|install|uninstall` (manage auto-start).
 
 Set `MIINDEX_REPO=your-org/Miindex` to install from a fork. To build from source instead, see below.
 
