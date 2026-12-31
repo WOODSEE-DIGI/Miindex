@@ -9,6 +9,23 @@
   Local · Private · Offline-first · No account · No telemetry
 </p>
 
+## Screenshots
+
+**Start page** — latest from your favourite channels, websites and Instagram accounts, with search below the divider:
+
+| | |
+|---|---|
+| <img src="Screenshots/Miindex%20Main%20Page%201%20top.png" alt="Start page favourites grid" width="480"> | <img src="Screenshots/Miindex%20Main%20Page%202%20bottom.png" alt="Start page search section" width="480"> |
+| <img src="Screenshots/Miindex%20Main%20Page%203%20source%20filters.png" alt="Source filters" width="480"> | <img src="Screenshots/Miindex%20Main%20Page%204%20Search.png" alt="Search results" width="480"> |
+
+**Settings pages** — tabbed per source type, with confirmation before indexing dropped folders:
+
+| | |
+|---|---|
+| <img src="Screenshots/Miindex%20Settings%20Page%201%20%20Overview.png" alt="Settings Overview and pinned sources" width="480"> | <img src="Screenshots/Miindex%20Settings%20Page%202%20Youtube.png" alt="Settings YouTube" width="480"> |
+| <img src="Screenshots/Miindex%20Settings%20Page%203%20Websites.png" alt="Settings Websites and bookmarks" width="480"> | <img src="Screenshots/Miindex%20Settings%20Page%204%20local%20files.png" alt="Settings Local files" width="480"> |
+| <img src="Screenshots/Miindex%20Settings%20Page%205%20Theme%20advanced.png" alt="Settings Theme and advanced" width="480"> | <img src="Screenshots/Miindex%20Chrome%20Extension.png" alt="Chrome extension clipper" width="480"> |
+
 > Licensed under **PolyForm Noncommercial 1.0.0** (see `LICENSE.md`). Personal, research and commentary use only — no commercial resale or paid service.
 
 **Miindex is a personal search engine you build yourself.** Instead of trusting a corporation to decide what the web contains, you feed it the websites, YouTube channels, Instagram accounts, bookmarks, notes and local files you actually care about. It catalogues all of their text in a local SQLite FTS5 index so you can find an exact phrase, a half-remembered sentence or a specific moment **in milliseconds**, completely offline.
