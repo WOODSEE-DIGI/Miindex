@@ -573,6 +573,7 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
         .route("/bookmarks", post(api_bookmarks))
         .route("/bookmarks/crawl", post(api_bookmarks_crawl))
         .route("/bookmarks/crawl/status", get(api_bookmarks_crawl_status))
+        .route("/web-graph", get(api_web_graph))
         .route("/capture", post(api_capture))
         .route("/capture/ping", post(api_capture_ping))
         .route("/capture/thumbs", post(api_capture_thumbs))
@@ -1445,6 +1446,13 @@ async fn api_bookmarks_crawl_status(State(state): State<AppState>) -> Json<serde
         "last_error": s.last_error,
         "stats": stats,
     }))
+}
+
+async fn api_web_graph(State(state): State<AppState>) -> Json<serde_json::Value> {
+    match db::open(&state.db_path).and_then(|c| db::web_graph_stats(&c)) {
+        Ok(v) => Json(v),
+        Err(e) => Json(serde_json::json!({"error": format!("{:#}", e)})),
+    }
 }
 
 #[derive(Deserialize)]

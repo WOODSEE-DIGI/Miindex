@@ -153,8 +153,44 @@ pub fn open(path: &std::path::Path) -> Result<Connection> {
             fetched_at TEXT NOT NULL
         );
 
+        -- Trust-seeded web graph foundation. Only URLs reached from user-selected
+        -- bookmarks (or explicitly accepted discoveries) are ever stored here.
+        CREATE TABLE IF NOT EXISTS web_pages (
+            url TEXT PRIMARY KEY,
+            canonical_url TEXT NOT NULL,
+            domain TEXT NOT NULL,
+            author TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            text TEXT NOT NULL DEFAULT '',
+            word_count INTEGER NOT NULL DEFAULT 0,
+            content_hash TEXT NOT NULL DEFAULT '',
+            origin TEXT NOT NULL DEFAULT 'bookmark',
+            seed_url TEXT NOT NULL DEFAULT '',
+            trust_score REAL NOT NULL DEFAULT 0.0,
+            discovered_at TEXT NOT NULL,
+            fetched_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'ok'
+        );
+
+        -- Directed links extracted from fetched pages. `position` distinguishes
+        -- main-body editorial links (high signal) from nav/footer boilerplate.
+        CREATE TABLE IF NOT EXISTS web_links (
+            src TEXT NOT NULL,
+            dst TEXT NOT NULL,
+            anchor TEXT NOT NULL DEFAULT '',
+            position TEXT NOT NULL DEFAULT 'body',
+            rel TEXT NOT NULL DEFAULT '',
+            first_seen TEXT NOT NULL,
+            PRIMARY KEY (src, dst)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id, start_sec);
         CREATE INDEX IF NOT EXISTS idx_videos_channel ON videos(channel_id, upload_date);
+        CREATE INDEX IF NOT EXISTS idx_web_pages_domain ON web_pages(domain);
+        CREATE INDEX IF NOT EXISTS idx_web_pages_origin ON web_pages(origin, trust_score);
+        CREATE INDEX IF NOT EXISTS idx_web_links_dst ON web_links(dst);
+        CREATE INDEX IF NOT EXISTS idx_web_links_src ON web_links(src);
         ",
     )?;
     unify_channel_labels(&conn)?;
@@ -266,6 +302,126 @@ pub fn bookmark_crawl_stats(conn: &Connection) -> Result<serde_json::Value> {
         map.insert(k, serde_json::json!(v));
     }
     Ok(serde_json::Value::Object(map))
+}
+
+/// Registrable-ish host for trust grouping: strip `www.` and common subdomain
+/// prefixes conservatively (keep meaningful subdomains like `docs.` separate
+/// only when they are not the standard web aliases).
+pub fn web_domain(url: &str) -> String {
+    let host = url.split("://").nth(1).unwrap_or(url)
+        .split('/').next().unwrap_or("")
+        .split('?').next().unwrap_or("")
+        .split('#').next().unwrap_or("")
+        .split('@').last().unwrap_or("")
+        .split(':').next().unwrap_or("")
+        .to_ascii_lowercase();
+    let host = host.trim_start_matches("www.");
+    host.to_string()
+}
+
+/// Normalise a URL for dedupe: lowercase scheme+host, strip fragment and common
+/// tracking query params, drop trailing slash on non-root paths.
+pub fn normalise_page_url(raw: &str) -> Option<String> {
+    let parsed = raw.trim();
+    if !parsed.starts_with("http://") && !parsed.starts_with("https://") {
+        return None;
+    }
+    let (base, frag) = match parsed.split_once('#') { Some((a, _)) => (a, false), None => (parsed, false) };
+    let _ = frag;
+    let (path_part, query) = match base.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (base, None),
+    };
+    let scheme_end = path_part.find("://")? + 3;
+    let (scheme, rest) = path_part.split_at(scheme_end);
+    let (host, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let host = host.to_ascii_lowercase();
+    if host.is_empty() { return None; }
+    let filtered_query: Vec<&str> = query.map(|q| q.split('&')
+        .filter(|kv| {
+            let k = kv.split('=').next().unwrap_or("").to_ascii_lowercase();
+            !matches!(k.as_str(),
+                "utm_source" | "utm_medium" | "utm_campaign" | "utm_term" | "utm_content"
+                | "fbclid" | "gclid" | "ref" | "ref_src" | "mc_cid" | "mc_eid" | "igshid")
+        })
+        .collect()).unwrap_or_default();
+    let mut out = format!("{}{}{}", scheme.to_ascii_lowercase(), host, path);
+    if out.len() > 1 && out.ends_with('/') && path != "/" {
+        out.pop();
+    }
+    if !filtered_query.is_empty() {
+        out.push('?');
+        out.push_str(&filtered_query.join("&"));
+    }
+    Some(out)
+}
+
+#[derive(Debug)]
+pub struct WebLinkRecord {
+    pub dst: String,
+    pub anchor: String,
+    pub position: String,
+    pub rel: String,
+}
+
+/// Store one fetched page and its extracted links atomically.
+pub fn save_web_page(
+    conn: &mut Connection,
+    url: &str,
+    canonical_url: &str,
+    title: &str,
+    description: &str,
+    author: &str,
+    text: &str,
+    status: &str,
+    links: &[WebLinkRecord],
+) -> Result<()> {
+    let now = Utc::now().to_rfc3339();
+    let domain = web_domain(url);
+    // Simple FNV-1a 64-bit content fingerprint for near-duplicate detection later.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in text.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    let content_hash = format!("{:016x}", h);
+    let word_count = text.split_whitespace().count() as i64;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO web_pages
+         (url, canonical_url, domain, author, title, description, text, word_count,
+          content_hash, origin, seed_url, trust_score, discovered_at, fetched_at, status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'bookmark', ?1, 1.0, ?10, ?10, ?11)
+         ON CONFLICT(url) DO UPDATE SET
+           canonical_url=excluded.canonical_url, title=excluded.title,
+           description=excluded.description, author=excluded.author,
+           text=excluded.text, word_count=excluded.word_count,
+           content_hash=excluded.content_hash, fetched_at=excluded.fetched_at,
+           status=excluded.status",
+        params![url, canonical_url, domain, author, title, description, text,
+                word_count, content_hash, now, status],
+    )?;
+    for link in links {
+        tx.execute(
+            "INSERT INTO web_links (src, dst, anchor, position, rel, first_seen)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(src, dst) DO UPDATE SET
+               anchor=excluded.anchor, position=excluded.position, rel=excluded.rel",
+            params![url, link.dst, link.anchor, link.position, link.rel, now],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn web_graph_stats(conn: &Connection) -> Result<serde_json::Value> {
+    let pages: i64 = conn.query_row("SELECT COUNT(*) FROM web_pages", [], |r| r.get(0))?;
+    let links: i64 = conn.query_row("SELECT COUNT(*) FROM web_links", [], |r| r.get(0))?;
+    let domains: i64 = conn.query_row("SELECT COUNT(DISTINCT domain) FROM web_pages", [], |r| r.get(0))?;
+    Ok(serde_json::json!({"pages": pages, "links": links, "domains": domains}))
 }
 
 pub fn set_thumb_url(conn: &Connection, video_id: &str, url: &str) -> Result<()> {
