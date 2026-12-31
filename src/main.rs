@@ -490,6 +490,22 @@ async fn serve(cfg: config::Config, config_path: PathBuf) -> Result<()> {
     let port = cfg.port;
     info!("bridge listening on 127.0.0.1:{} (extension origin allowlist active)", port);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+
+    // Advertise miindex.local via mDNS/Bonjour so any browser on this machine
+    // can open http://miindex.local:<port> without editing /etc/hosts.
+    let _mdns = match mdns_sd::ServiceDaemon::new() {
+        Ok(daemon) => {
+            let info = mdns_sd::ServiceInfo::new(
+                "_http._tcp.local.", "Miindex", "miindex.local.", "127.0.0.1", port,
+                Option::<std::collections::HashMap<String, String>>::None,
+            );
+            match info.and_then(|i| daemon.register(i)) {
+                Ok(()) => { info!("advertising http://miindex.local:{} via mDNS", port); Some(daemon) }
+                Err(e) => { tracing::warn!("mDNS registration failed (use localhost:{}): {}", port, e); None }
+            }
+        }
+        Err(e) => { tracing::warn!("mDNS unavailable (use localhost:{}): {}", port, e); None }
+    };
     let state = AppState {
         cfg: Arc::new(std::sync::RwLock::new(cfg)),
         config_path,

@@ -1,6 +1,6 @@
 [package]
 name = "miindex"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 description = "Local YouTube playlist/channel transcript search, archival clip exporter and MV3 browser extension"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -20,6 +20,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "c
 rust-embed = "8"
 scraper = "0.29"
 ego-tree = "0.11"
+mdns-sd = "0.23"
 mime_guess = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
