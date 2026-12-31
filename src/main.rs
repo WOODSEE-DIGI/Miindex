@@ -1140,7 +1140,10 @@ fn service_command(cfg_path: &PathBuf, port: u16, action: ServiceAction) -> Resu
             }
             ServiceAction::Status => {
                 let out = std::process::Command::new("systemctl").args(["--user", "is-active", "miindex.service"]).output();
-                println!("Service: {}", String::from_utf8_lossy(&out.stdout).trim());
+                println!("Service: {}", match out {
+                    Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+                    Err(e) => format!("error: {}", e),
+                });
                 println!("Web UI: {}", url);
             }
         }
