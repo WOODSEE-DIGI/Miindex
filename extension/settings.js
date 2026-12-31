@@ -78,6 +78,7 @@ async function load() {
     await loadCaptureDiag();
     await loadCrawlStatus();
     await loadSyncStatus();
+    await loadSettingsFavourites();
   } catch (e) {
     setStatus('error', 'err');
     $('settings-main').innerHTML = `<div class="error">Settings error: ${esc(e.message)}<br>${BASE ? `Cannot reach Miindex at ${BASE}. ` : ''}Run <code>miindex --config config.json serve</code> on this machine.</div>`;
@@ -742,5 +743,63 @@ setupDropZone('lf-drop', 'lf-picker', 'lf-dirs', 'Index local media folder?',
 setupDropZone('doc-drop', 'doc-picker', 'doc-dirs', 'Index notes & documents folder?',
   'Markdown, text, HTML and PDF files in this folder will be indexed into full-text search.',
   '/sync/docs', 'doc-sync-msg');
+
+// Settings pages + pinned sources manager.
+function showSettingsPage(name) {
+  document.querySelectorAll('#settings-nav button').forEach(b =>
+    b.classList.toggle('active', b.dataset.page === name));
+  document.querySelectorAll('.settings-page').forEach(p =>
+    p.classList.toggle('active', p.dataset.page === name));
+  window.scrollTo?.(0, 0);
+}
+document.querySelectorAll('#settings-nav button').forEach(b =>
+  b.addEventListener('click', () => showSettingsPage(b.dataset.page)));
+
+async function loadSettingsFavourites() {
+  const box = $('settings-fav-list');
+  if (!box) return;
+  try {
+    const data = await api('/favourites');
+    const list = data.favourites || [];
+    box.innerHTML = list.length
+      ? list.map(f => `<span class="fav-chip" title="${esc(f.kind)}">${esc(f.label || f.key)}
+          <button type="button" data-rm-kind="${esc(f.kind)}" data-rm-key="${esc(f.key)}" title="Unpin">×</button>
+        </span>`).join('')
+      : '<span class="hint">No pinned sources yet.</span>';
+  } catch (_) { box.innerHTML = '<span class="hint">Could not load pinned sources.</span>'; }
+}
+
+$('settings-fav-list')?.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('button[data-rm-kind]');
+  if (!btn) return;
+  try {
+    await api('/favourites', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: btn.dataset.rmKind, key: btn.dataset.rmKey }),
+    });
+    await loadSettingsFavourites();
+  } catch (e) { setStatus(e.message, 'err'); }
+});
+
+$('fav-add')?.addEventListener('click', async () => {
+  const kind = $('fav-kind').value;
+  let key = $('fav-key').value.trim();
+  const label = $('fav-label').value.trim();
+  if (!key) { $('fav-msg').textContent = 'Enter a domain, channel ID or account name first.'; return; }
+  if (kind === 'domain') {
+    key = key.replace(/^https?:\/\//i, '').split('/')[0].replace(/^www\./i, '').toLowerCase();
+  }
+  try {
+    await api('/favourites', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, key, label: label || key }),
+    });
+    $('fav-key').value = ''; $('fav-label').value = '';
+    $('fav-msg').textContent = `Pinned ${label || key} — its latest items will appear on the start page.`;
+    await loadSettingsFavourites();
+  } catch (e) { setStatus(e.message, 'err'); }
+});
 
 load();

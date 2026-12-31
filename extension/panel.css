@@ -180,6 +180,16 @@ pre#whisper-prompt { background:var(--bg); border:1px solid var(--line); border-
 .confirm-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
 .confirm-actions button { padding:8px 16px; border-radius:7px; border:1px solid var(--line); background:#262b34; color:var(--fg); cursor:pointer; font:inherit; font-size:13px; }
 .confirm-actions button.primary { border-color:var(--accent); color:var(--accent); font-weight:600; }
+/* Settings pages */
+.settings-nav { display:flex; flex-wrap:wrap; gap:8px; padding:14px 0 18px; border-bottom:1px solid var(--line); margin-bottom:18px; }
+.settings-nav button { padding:8px 15px; border-radius:999px; border:1px solid var(--line); background:var(--panel);
+  color:var(--muted); cursor:pointer; font:inherit; font-size:13px; font-weight:600; }
+.settings-nav button:hover { border-color:var(--accent); color:var(--fg); }
+.settings-nav button.active { border-color:var(--accent); background:rgba(255,79,163,.18); color:var(--fg); }
+.settings-page { display:none; }
+.settings-page.active { display:block; }
+#settings-fav-list { margin:0 0 12px; }
+
 /* Start page: favourites feed above the search bar */
 .home { padding:20px 24px 4px; flex:0 0 auto; max-height:62vh; overflow-y:auto; }
 body.fullpage .home { max-width:1448px; width:100%; margin:0 auto; }
