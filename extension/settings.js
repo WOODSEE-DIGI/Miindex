@@ -479,6 +479,43 @@ function findImportedNode(node, id) {
   return null;
 }
 
+function collectUrls(node, out) {
+  if (node.url && /^https?:\/\//.test(node.url)) out.push(node.url);
+  for (const c of node.children || []) collectUrls(c, out);
+}
+
+$('export-bookmarks').addEventListener('click', async () => {
+  const ids = Array.from(document.querySelectorAll('#bookmark-tree input[data-folder]:checked'))
+    .map(x => x.dataset.folder);
+  if (!ids.length) {
+    $('bookmark-msg').textContent = 'Tick at least one folder to export its URLs.';
+    return;
+  }
+  const urls = [];
+  for (const id of ids) {
+    let node = null;
+    if (id.startsWith('imp-')) {
+      node = importedTree ? findImportedNode(importedTree, id) : null;
+    } else if (typeof chrome !== 'undefined' && chrome.bookmarks?.getSubTree) {
+      node = await new Promise(resolve => chrome.bookmarks.getSubTree(id, r =>
+        chrome.runtime.lastError ? resolve(null) : resolve(r[0] || null)));
+    }
+    if (node) collectUrls(node, urls);
+  }
+  const unique = [...new Set(urls)];
+  if (!unique.length) {
+    $('bookmark-msg').textContent = 'No URLs found in the selected folders.';
+    return;
+  }
+  const blob = new Blob([unique.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'miindex-bookmarks.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('bookmark-msg').textContent = `Exported ${unique.length} URLs — share this file so a friend can import the same sources.`;
+});
+
 $('import-bookmarks').addEventListener('click', () => $('bookmark-file').click());
 $('bookmark-file').addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0];
